@@ -1646,6 +1646,103 @@ async def test_cancelling_the_closer_lands_and_keeps_the_delivery() -> None:
     assert deliveries == [(_TOKEN_RESPONSE["access_token"], _TOKEN_RESPONSE["refresh_token"])]
 
 
+async def test_close_waits_for_a_refresh_in_flight(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A refresh still running when close arrives finishes and delivers first."""
+    deliveries: list[tuple[str, str]] = []
+    exchange_started = asyncio.Event()
+    release_exchange = asyncio.Event()
+
+    async def stalled_exchange_token(*args: Any, **kwargs: Any) -> tuple[str, str]:
+        exchange_started.set()
+        await release_exchange.wait()
+        return await exchange_token(*args, **kwargs)
+
+    monkeypatch.setattr(_tokens, "exchange_token", stalled_exchange_token)
+
+    async def callback(access: str, refresh: str) -> None:
+        deliveries.append((access, refresh))
+
+    with aioresponses() as m:
+        m.post(_q(_TOKEN_URL), payload=_TOKEN_RESPONSE)
+        client = EngieBeClient(refresh_token="old-refresh", on_token_refresh=callback)
+        refresh = asyncio.ensure_future(client.async_refresh_token())
+        await exchange_started.wait()
+        closing = asyncio.ensure_future(client.close())
+        await asyncio.sleep(0)
+        assert not closing.done()
+        release_exchange.set()
+        await asyncio.wait_for(closing, timeout=5)
+        assert deliveries == [(_TOKEN_RESPONSE["access_token"], _TOKEN_RESPONSE["refresh_token"])]
+        assert await asyncio.wait_for(refresh, timeout=5) == (
+            _TOKEN_RESPONSE["access_token"],
+            _TOKEN_RESPONSE["refresh_token"],
+        )
+
+    assert deliveries == [(_TOKEN_RESPONSE["access_token"], _TOKEN_RESPONSE["refresh_token"])]
+
+
+async def test_refresh_waiting_on_the_lock_raises_once_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A refresh that loses the lock to a close raises instead of rotating."""
+    exchanges: list[object] = []
+
+    async def recording_exchange_token(*args: Any, **kwargs: Any) -> tuple[str, str]:
+        exchanges.append(args)
+        return await exchange_token(*args, **kwargs)
+
+    monkeypatch.setattr(_tokens, "exchange_token", recording_exchange_token)
+
+    client = EngieBeClient(refresh_token="old-refresh")
+    async with client._tokens._lock:
+        closing = asyncio.ensure_future(client.close())
+        await asyncio.sleep(0)
+        refresh = asyncio.ensure_future(client._tokens.refresh())
+        await asyncio.sleep(0)
+
+    await asyncio.wait_for(closing, timeout=5)
+    with pytest.raises(EngieBeClientClosedError):
+        await asyncio.wait_for(refresh, timeout=5)
+    assert exchanges == []
+
+
+async def test_login_completing_after_close_raises_client_closed() -> None:
+    """A login finishing after the client closed cannot adopt its tokens."""
+    with aioresponses() as m:
+        _register_credentials_phase(m)
+        client = EngieBeClient()
+        flow = await _start_flow(client)
+        _register_submit_shortcircuit(m, state=flow._expected_state)
+        await client.close()
+        with pytest.raises(EngieBeClientClosedError):
+            await flow.async_submit_mfa("123456")
+
+
+async def test_token_work_after_close_raises_client_closed() -> None:
+    """The lifecycle refuses refresh and adopt once close has run."""
+    client = EngieBeClient(refresh_token="old-refresh")
+    await client.close()
+    with pytest.raises(EngieBeClientClosedError):
+        await client._tokens.refresh()
+    with pytest.raises(EngieBeClientClosedError):
+        await client._tokens.adopt("access", "refresh")
+
+
+async def test_close_drains_a_rotation_recorded_before_close() -> None:
+    """A rotation recorded just before the close still reaches the consumer."""
+    deliveries: list[tuple[str, str]] = []
+
+    async def callback(access: str, refresh: str) -> None:
+        deliveries.append((access, refresh))
+
+    client = EngieBeClient(refresh_token="old-refresh", on_token_refresh=callback)
+    async with client._tokens._lock:
+        client._tokens._record_rotation("orphan-access", "orphan-refresh")
+    await asyncio.wait_for(client.close(), timeout=5)
+
+    assert deliveries == [("orphan-access", "orphan-refresh")]
+
+
 async def test_close_closes_owned_session() -> None:
     client = EngieBeClient()
     session = client._ensure_session()

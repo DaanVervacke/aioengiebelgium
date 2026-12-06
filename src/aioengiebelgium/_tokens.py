@@ -13,7 +13,7 @@ import aiohttp
 
 from ._oauth import exchange_token
 from .const import OAUTH_AUDIENCE, OAUTH_SCOPES, REDIRECT_URI
-from .exceptions import EngieBeAuthenticationError
+from .exceptions import _CLOSED_MESSAGE, EngieBeAuthenticationError, EngieBeClientClosedError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -73,6 +73,7 @@ class TokenLifecycle:
         self._refresh_token = refresh_token
         self._on_rotation = on_rotation
         self._lock = asyncio.Lock()
+        self._closed = False
         self._rotation_seq = 0
         self._pending: deque[tuple[int, str, str]] = deque()
         self._delivery: asyncio.Task[None] | None = None
@@ -90,12 +91,19 @@ class TokenLifecycle:
         return self._access_token
 
     async def aclose(self) -> None:
-        """Wait for an in-flight delivery, so closing cannot drop queued pairs.
+        """Close the lifecycle, then wait so closing cannot drop queued pairs.
 
-        A close called from inside the delivery callback returns instead of
-        waiting on the callback's own task, and a delivery cancelled by
-        someone else is not re-raised onto the closer.
+        Once closed no new rotation starts: refresh and adopt raise
+        EngieBeClientClosedError. A rotation already recorded before the
+        close is still delivered here. A close called from inside the
+        delivery callback returns instead of waiting on the callback's own
+        task, and a delivery cancelled by someone else is not re-raised onto
+        the closer.
         """
+        async with self._lock:
+            self._closed = True
+        if self._pending:
+            await self._deliver_pending()
         delivery = self._delivery
         if delivery is None or asyncio.current_task() is delivery:
             return
@@ -146,8 +154,13 @@ class TokenLifecycle:
         return f"Bearer {self._access_token}"
 
     async def adopt(self, access_token: str, refresh_token: str) -> None:
-        """Adopt a pair obtained by a completed auth flow and notify the consumer."""
+        """Adopt a pair obtained by a completed auth flow and notify the consumer.
+
+        Raises EngieBeClientClosedError once the lifecycle is closed.
+        """
         async with self._lock:
+            if self._closed:
+                raise EngieBeClientClosedError(_CLOSED_MESSAGE)
             self._record_rotation(access_token, refresh_token)
         await self._deliver_pending()
 
@@ -155,7 +168,8 @@ class TokenLifecycle:
         """Refresh tokens. Returns (new_access_token, new_refresh_token).
 
         A caller that waited on the lock while another caller rotated
-        receives that rotated pair without a second request.
+        receives that rotated pair without a second request. Raises
+        EngieBeClientClosedError once the lifecycle is closed.
         """
         if not self._refresh_token:
             msg = "No refresh token available"
@@ -166,6 +180,8 @@ class TokenLifecycle:
         async with self._lock:
             if self._refresh_token != refresh_at_entry:
                 return cast("tuple[str, str]", (self._access_token, self._refresh_token))
+            if self._closed:
+                raise EngieBeClientClosedError(_CLOSED_MESSAGE)
 
             _LOGGER.debug("refresh: rotating tokens")
             access_token, refresh_token = await exchange_token(

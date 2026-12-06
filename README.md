@@ -145,8 +145,9 @@ keyword-only.
 
 Close the client with `await client.close()`, or use it as `async with
 EngieBeClient(...) as client:`. The session is closed only if the client created
-it. A close waits for an in-flight `on_token_refresh` delivery before it
-finishes. A closed client raises `EngieBeClientClosedError`.
+it. A close waits for an in-flight `on_token_refresh` delivery and delivers a
+rotation recorded just before the close. Token work started after the close
+raises `EngieBeClientClosedError`.
 
 ### Token state
 

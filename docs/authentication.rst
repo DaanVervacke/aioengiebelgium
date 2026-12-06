@@ -54,8 +54,10 @@ log in again.
 Deliveries to the callback are ordered and run in their own task, so
 cancelling a request does not stop them. A pair superseded before delivery
 is dropped, so the callback always ends on the newest pair. Closing the
-client waits for a delivery in flight, so a queued pair is never dropped
-by a close.
+client waits for a delivery in flight and delivers a rotation recorded just
+before the close, so a queued pair is never dropped by a close. Token work
+started after the close raises
+:class:`~aioengiebelgium.EngieBeClientClosedError`.
 
 The client logs an exception raised by the callback and continues. It does
 not re-raise it, so handle and report storage failures inside the callback.
@@ -110,5 +112,6 @@ it created itself, so a caller that injects a session keeps responsibility
 for closing it.
 
 Close the client with ``await client.close()`` or use it as
-``async with``. A closed client raises
+``async with``. A close waits for token work in flight or queued, then
+refuses new token work. A closed client raises
 :class:`~aioengiebelgium.EngieBeClientClosedError`.
