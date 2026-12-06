@@ -13,6 +13,7 @@ from .const import (
     DYNAMIC_ENERGY_PRODUCTS,
     SolarSurplusLevel,
 )
+from .exceptions import EngieBeInvalidArgumentsError
 
 
 def bare_ean(ean: str) -> str:
@@ -28,7 +29,7 @@ def ean_with_delivery_point_suffix(ean: str) -> str:
 def _require_aware(value: datetime) -> None:
     if value.tzinfo is None:
         msg = "timezone-aware datetimes required"
-        raise ValueError(msg)
+        raise EngieBeInvalidArgumentsError(msg)
 
 
 _HHMM_RE = re.compile(r"([0-9]{2}):([0-9]{2})(?::([0-9]{2}))?")

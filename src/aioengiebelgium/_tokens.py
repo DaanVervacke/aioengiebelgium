@@ -13,7 +13,12 @@ import aiohttp
 
 from ._oauth import exchange_token
 from .const import OAUTH_AUDIENCE, OAUTH_SCOPES, REDIRECT_URI
-from .exceptions import _CLOSED_MESSAGE, EngieBeAuthenticationError, EngieBeClientClosedError
+from .exceptions import (
+    _CLOSED_MESSAGE,
+    EngieBeAuthenticationError,
+    EngieBeClientClosedError,
+    EngieBeInvalidArgumentsError,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -142,7 +147,7 @@ class TokenLifecycle:
         """Return True when the token's expiry is known and ``now`` is at or past it."""
         if now.tzinfo is None:
             msg = "timezone-aware datetimes required"
-            raise ValueError(msg)
+            raise EngieBeInvalidArgumentsError(msg)
         expiry = self.expiry
         return expiry is not None and now >= expiry
 

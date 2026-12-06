@@ -61,6 +61,17 @@ class EngieBeClientClosedError(EngieBeError):
     """The client was closed. Create a new EngieBeClient."""
 
 
+class EngieBeInvalidArgumentsError(EngieBeError, ValueError):
+    """A caller passed an argument the client rejects before any request.
+
+    A malformed EAN, business agreement or customer account number, a
+    naive datetime, an out-of-range month, page or battery level, or a
+    departure time further than 7 days ahead. This never means an API
+    failure: the arguments never reached the server. It also derives
+    from ValueError, so code catching either family keeps working.
+    """
+
+
 _CLOSED_MESSAGE = "Client is closed. Create a new EngieBeClient"
 
 

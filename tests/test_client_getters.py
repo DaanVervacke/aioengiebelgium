@@ -68,6 +68,8 @@ from aioengiebelgium.const import (
 from aioengiebelgium.exceptions import (
     EngieBeAuthenticationError,
     EngieBeCommunicationError,
+    EngieBeError,
+    EngieBeInvalidArgumentsError,
 )
 from aioengiebelgium.models import PricesResponse, bare_ean
 from tests.conftest import LoadFixture
@@ -1353,6 +1355,14 @@ def test_ban_args_reject_non_digit_ban() -> None:
         SolarArgs(ban="12.3", delivery_point_id=_DELIVERY_POINT_ID)
     with pytest.raises(ValueError, match="business agreement number must be digits"):
         FlagArgs(flag=FeatureFlagKey.TOU_IS_ACTIVE, ban="123-456")
+
+
+async def test_client_typo_is_caught_as_engie_be_error() -> None:
+    """A user typo raises inside the EngieBeError family, not a bare ValueError."""
+    async with EngieBeClient(access_token=_TOKEN) as client:
+        with pytest.raises(EngieBeError) as excinfo:
+            await client.async_get_energy_contracts("not-a-ban")
+    assert type(excinfo.value) is EngieBeInvalidArgumentsError
 
 
 @pytest.mark.parametrize(

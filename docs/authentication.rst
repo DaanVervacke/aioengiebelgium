@@ -110,7 +110,8 @@ Token state
 
 The access token is a JWT. ``access_token_expiry`` reads its ``exp`` claim,
 and ``is_access_token_expired(now)`` takes a caller-supplied aware ``now``.
-A naive ``now`` raises ``ValueError``.
+A naive ``now`` raises
+:class:`~aioengiebelgium.EngieBeInvalidArgumentsError`.
 The JWT ``sub`` claim, exposed as ``subject``, is the stable account
 identifier. Do not substitute the user's email for it.
 

@@ -11,6 +11,7 @@ from aioengiebelgium.exceptions import (
     EngieBeCommunicationError,
     EngieBeEpexNotPublishedError,
     EngieBeError,
+    EngieBeInvalidArgumentsError,
     EngieBeInvalidResponseError,
     EngieBeMfaError,
     EngieBeTimeoutError,
@@ -67,6 +68,20 @@ def test_authentication_handler_does_not_catch_auth_flow_error() -> None:
     assert not isinstance(excinfo.value, EngieBeAuthenticationError)
 
 
+def test_invalid_arguments_error_is_caught_by_both_families() -> None:
+    err = EngieBeInvalidArgumentsError("month must be between 1 and 12: 13")
+    assert isinstance(err, EngieBeError)
+    assert isinstance(err, ValueError)
+    assert err.status is None
+
+
+def test_invalid_arguments_error_never_means_an_api_failure() -> None:
+    msg = "EAN must be digits with an optional _ID<n> suffix"
+    with pytest.raises(EngieBeError) as excinfo:
+        raise EngieBeInvalidArgumentsError(msg)
+    assert type(excinfo.value) is EngieBeInvalidArgumentsError
+
+
 @pytest.mark.parametrize(
     "exception_type",
     [
@@ -75,6 +90,7 @@ def test_authentication_handler_does_not_catch_auth_flow_error() -> None:
         EngieBeClientClosedError,
         EngieBeCommunicationError,
         EngieBeEpexNotPublishedError,
+        EngieBeInvalidArgumentsError,
         EngieBeInvalidResponseError,
         EngieBeMfaError,
         EngieBeTimeoutError,
