@@ -381,6 +381,7 @@ Before 1.0, breaking changes ship as minor bumps.
 
 - Initial release.
 
+[Unreleased]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.16.0...HEAD
 [0.16.0]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.13.0...v0.14.0
