@@ -146,8 +146,9 @@ keyword-only.
 
 Close the client with `await client.close()`, or use it as `async with
 EngieBeClient(...) as client:`. The session is closed only if the client created
-it. A close waits for an in-flight `on_token_refresh` delivery and delivers a
-rotation recorded just before the close. Token work started after the close
+it. A close aborts any login flow the client started that has not finished,
+waits for an in-flight `on_token_refresh` delivery and delivers a rotation
+recorded just before the close. Token work started after the close
 raises `EngieBeClientClosedError`.
 
 ### Token state
@@ -165,7 +166,7 @@ raises `EngieBeClientClosedError`.
 | Method | Returns | Notes |
 | --- | --- | --- |
 | `async_start_authentication(username, password, mfa_method=MfaMethod.SMS, *, auth_session=None)` | `AuthFlow` | Runs the credentials phase of the login and returns an `AuthFlow` awaiting the MFA code. |
-| `AuthFlow.async_submit_mfa(code)` | `tuple[str, str]` | Submits the MFA code, finishes the login and returns `(access_token, refresh_token)`. After an `EngieBeMfaError` the flow stays open, so you can submit a new code. A submit after the flow finished, including after `async_abort()`, raises `EngieBeAuthenticationError`. |
+| `AuthFlow.async_submit_mfa(code)` | `tuple[str, str]` | Submits the MFA code, finishes the login and returns `(access_token, refresh_token)`. After an `EngieBeMfaError` the flow stays open, so you can submit a new code. A submit after the flow finished, including after `async_abort()` or a client close, raises `EngieBeAuthenticationError`. |
 | `AuthFlow.async_abort()` | `None` | Abandons the flow and closes the login session if the flow created it. |
 | `async with flow:` | `AuthFlow` | Calls `async_abort()` when the block exits, so an unfinished flow never leaves its login session open. |
 | `async_refresh_token()` | `tuple[str, str]` | Refreshes the tokens and returns `(new_access_token, new_refresh_token)`. |

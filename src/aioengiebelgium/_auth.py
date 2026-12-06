@@ -207,6 +207,7 @@ class AuthFlow:
         mfa_method: MfaMethod,
         client_id: str,
         token_adopter: Callable[[str, str], Awaitable[None]],
+        on_finished: Callable[[AuthFlow], None],
         timeout: float = DEFAULT_TIMEOUT,
     ) -> None:
         self._owned = owned_session
@@ -219,6 +220,7 @@ class AuthFlow:
         self._mfa_method = mfa_method
         self._client_id = client_id
         self._token_adopter = token_adopter
+        self._on_finished = on_finished
         self._timeout = timeout
         self._finished = False
 
@@ -256,6 +258,7 @@ class AuthFlow:
 
     async def _finish(self) -> None:
         self._finished = True
+        self._on_finished(self)
         await self._owned.close_if_owned()
 
     async def _run_code_phase(self, mfa_code: str) -> tuple[str, str]:
@@ -333,6 +336,7 @@ async def start_auth_flow(
     password: str,
     mfa_method: MfaMethod,
     token_adopter: Callable[[str, str], Awaitable[None]],
+    on_finished: Callable[[AuthFlow], None],
     timeout: float = DEFAULT_TIMEOUT,  # noqa: ASYNC109
 ) -> AuthFlow:
     """Run the credentials phase of the OAuth2/PKCE login and return the pending flow."""
@@ -434,6 +438,7 @@ async def start_auth_flow(
         mfa_method=mfa_method,
         client_id=client_id,
         token_adopter=token_adopter,
+        on_finished=on_finished,
         timeout=timeout,
     )
 

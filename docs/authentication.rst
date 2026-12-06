@@ -27,7 +27,8 @@ A failed code raises
 :class:`~aioengiebelgium.EngieBeMfaError`. The flow stays open after that
 error, so you can call ``async_submit_mfa`` again with a new code. Any
 other error closes the login session if the flow created it. After a
-finished login, such an error or an abort, a further ``async_submit_mfa``
+finished login, such an error, an abort or a client close, a further
+``async_submit_mfa``
 raises :class:`~aioengiebelgium.EngieBeAuthenticationError`. Call
 ``async_abort`` to give up. It closes the login session if the flow created
 it. Use the flow as ``async with flow:`` to call ``async_abort`` when the
@@ -121,6 +122,7 @@ it created itself, so a caller that injects a session keeps responsibility
 for closing it.
 
 Close the client with ``await client.close()`` or use it as
-``async with``. A close waits for token work in flight or queued, then
-refuses new token work. A closed client raises
+``async with``. A close aborts any login flow the client started that has not
+finished, waits for token work in flight or queued,
+then refuses new token work. A closed client raises
 :class:`~aioengiebelgium.EngieBeClientClosedError`.

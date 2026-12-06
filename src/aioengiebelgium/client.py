@@ -159,6 +159,7 @@ class EngieBeClient:
             on_rotation=on_token_refresh,
         )
         self._closed = False
+        self._flows: set[AuthFlow] = set()
 
     @property
     def access_token(self) -> str | None:
@@ -187,12 +188,15 @@ class EngieBeClient:
     async def close(self) -> None:
         """Close the client.
 
-        Waits for an in-flight on_token_refresh delivery and delivers a
-        rotation recorded before the close, then closes the session only
-        if this client created it. New token work after the close raises
-        EngieBeClientClosedError.
+        Aborts any login flow this client started that has not finished,
+        waits for an in-flight on_token_refresh delivery and
+        delivers a rotation recorded before the close, then closes the
+        session only if this client created it. New token work after the
+        close raises EngieBeClientClosedError.
         """
         self._closed = True
+        while self._flows:
+            await self._flows.pop().async_abort()
         await self._tokens.aclose()
         if self._api is not None:
             await self._api.close_if_owned()
@@ -212,25 +216,35 @@ class EngieBeClient:
         *,
         auth_session: aiohttp.ClientSession | None = None,
     ) -> AuthFlow:
-        """Run the credentials phase of the login and return an AuthFlow awaiting the MFA code."""
+        """Run the credentials phase of the login and return an AuthFlow awaiting the MFA code.
+
+        The client tracks the flow until it finishes. Closing the client
+        aborts a flow that has not finished.
+        """
         self._raise_if_closed()
         auth = _transport.OwnedSession(
             auth_session if auth_session is not None else aiohttp.ClientSession(),
             owned=auth_session is None,
         )
         try:
-            return await start_auth_flow(
+            flow = await start_auth_flow(
                 auth,
                 client_id=self._client_id,
                 username=username,
                 password=password,
                 mfa_method=mfa_method,
                 token_adopter=self._tokens.adopt,
+                on_finished=self._flows.discard,
                 timeout=self._request_timeout,
             )
         except BaseException:
             await auth.close_if_owned()
             raise
+        if self._closed:
+            await flow.async_abort()
+            raise EngieBeClientClosedError(_CLOSED_MESSAGE)
+        self._flows.add(flow)
+        return flow
 
     async def async_refresh_token(self) -> tuple[str, str]:
         """Refresh tokens. Returns (new_access_token, new_refresh_token).
