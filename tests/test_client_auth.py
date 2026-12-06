@@ -1581,7 +1581,7 @@ async def test_callback_raising_cancelled_error_is_logged(
 
 
 async def test_cancelling_the_delivery_task_stops_it() -> None:
-    """Cancelling the delivery task itself cancels it, not the refresher."""
+    """A cancel aimed at the delivery task leaves the refresh running."""
     started = asyncio.Event()
 
     async def callback(_access: str, _refresh: str) -> None:
@@ -1636,7 +1636,7 @@ async def test_close_awaits_a_stalled_token_delivery() -> None:
 async def test_close_survives_a_delivery_cancelled_underneath(
     created_sessions: list[aiohttp.ClientSession],
 ) -> None:
-    """A delivery cancelled while close waits lands its cancel on nobody."""
+    """A delivery cancelled underneath a close cancels neither the closer nor the refresher."""
     delivery_started = asyncio.Event()
 
     async def callback(_access: str, _refresh: str) -> None:

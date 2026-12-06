@@ -168,10 +168,10 @@ class TokenLifecycle:
         """Adopt a pair obtained by a completed auth flow and notify the consumer.
 
         With an on_rotation callback set, the call returns only after the
-        callback persisted the pair. Callback errors are logged, not raised.
-        The callback runs outside the token lock, may re-enter, and must not
-        hang: it is awaited inline. Raises EngieBeClientClosedError once the
-        lifecycle is closed.
+        callback persisted the pair. Callback errors are logged and never
+        raised. The callback runs outside the token lock, may re-enter, and
+        must not hang: it is awaited inline. Raises EngieBeClientClosedError
+        once the lifecycle is closed.
         """
         async with self._lock:
             if self._closed:
@@ -185,10 +185,10 @@ class TokenLifecycle:
         A caller that waited on the lock while another caller rotated
         receives that rotated pair without a second request. With an
         on_rotation callback set, the call returns only after the callback
-        persisted the newest pair. Callback errors are logged, not raised.
-        The callback runs outside the token lock, may re-enter, and must not
-        hang: it is awaited inline. Raises EngieBeClientClosedError once
-        the lifecycle is closed.
+        persisted the newest pair. Callback errors are logged and never
+        raised. The callback runs outside the token lock, may re-enter,
+        and must not hang: it is awaited inline. Raises
+        EngieBeClientClosedError once the lifecycle is closed.
         """
         if not self._refresh_token:
             msg = "No refresh token available"
@@ -241,9 +241,7 @@ class TokenLifecycle:
         The drain runs in its own task, so cancelling the caller does not
         stop the delivery of newer pairs. Every caller waits for it: a
         concurrent refresher also returns only after the consumer's
-        callback persisted the newest pair. The callback runs outside the
-        token lock and may re-enter, and the drain task itself never waits
-        on its own delivery.
+        callback persisted the newest pair.
         """
         if self._on_rotation is None:
             return
