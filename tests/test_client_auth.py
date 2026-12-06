@@ -61,22 +61,15 @@ from tests.conftest import (
     _TOKEN_URL,
     _USERNAME,
     _callback_url,
-    _identifier_body,
+    _html_fixture,
     _mfa_email_error_body,
-    _mfa_sms_body,
     _mfa_submit_path,
     _mfa_submit_url,
-    _password_body,
     _q,
     _redirect_body,
     _register_credentials_phase,
     _register_submit_shortcircuit,
 )
-
-
-def _html_fixture(name: str) -> str:
-    """Load a sanitized real HTML trace from tests/fixtures."""
-    return (Path(__file__).parent / "fixtures" / name).read_text()
 
 
 def _capture_body(name: str) -> str:
@@ -1940,9 +1933,9 @@ async def test_full_flow_with_location_only_redirects() -> None:
             headers={"Location": f"/u/login/identifier?state={_OAUTH_STATE}&ui_locales=nl"},
             body=_location_stub("/u/login/identifier?state=FAKESTATE&amp;ui_locales=nl"),
         )
-        m.get(_q(_LOGIN_IDENTIFIER_URL), body=_identifier_body(_OAUTH_STATE))
+        m.get(_q(_LOGIN_IDENTIFIER_URL), body=_html_fixture("auth_page_identifier.html"))
         m.post(_q(_LOGIN_IDENTIFIER_URL), body=_redirect_body(_OAUTH_STATE, "/u/login/password"))
-        m.get(_q(_LOGIN_PASSWORD_URL), body=_password_body(_OAUTH_STATE))
+        m.get(_q(_LOGIN_PASSWORD_URL), body=_html_fixture("auth_page_password.html"))
         m.post(
             _q(_LOGIN_PASSWORD_URL),
             status=302,
@@ -1955,7 +1948,7 @@ async def test_full_flow_with_location_only_redirects() -> None:
             headers={"Location": f"/u/mfa-sms-challenge?state={_MFA_STATE}"},
             body=_location_stub("/u/mfa-sms-challenge?state=FAKESTATE"),
         )
-        m.get(_q(_MFA_SMS_URL), body=_mfa_sms_body(_MFA_STATE))
+        m.get(_q(_MFA_SMS_URL), body=_html_fixture("auth_page_mfa_sms.html"))
         client = EngieBeClient()
         flow = await _start_flow(client)
         m.post(
