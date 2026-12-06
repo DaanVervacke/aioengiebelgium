@@ -698,7 +698,8 @@ class EngieBeClient:
         if not wire.optional_auth:
             await self._tokens.ensure_fresh()
         drop_auth = False
-        for attempt in range(2):
+        retried = False
+        while True:
             with_auth = not drop_auth and (
                 not wire.optional_auth or self._tokens.access_token is not None
             )
@@ -710,15 +711,15 @@ class EngieBeClient:
             except EngieBeCommunicationError as err:
                 endpoint.raise_error(err, args)
             except EngieBeAuthenticationError as err:
-                if attempt or not with_auth:
+                if retried or not with_auth:
                     raise
                 if wire.optional_auth and self._tokens.refresh_token is None:
                     _LOGGER.debug("request unauthorized (401): retrying without authorization")
                     drop_auth = True
-                    continue
-                _LOGGER.debug("request unauthorized (401): refreshing tokens and retrying")
-                try:
-                    await self.async_refresh_token()
-                except EngieBeError as refresh_err:
-                    raise refresh_err from err
-        raise AssertionError  # pragma: no cover
+                else:
+                    _LOGGER.debug("request unauthorized (401): refreshing tokens and retrying")
+                    try:
+                        await self.async_refresh_token()
+                    except EngieBeError as refresh_err:
+                        raise refresh_err from err
+                retried = True
