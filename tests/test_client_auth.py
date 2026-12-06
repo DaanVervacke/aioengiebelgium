@@ -16,7 +16,7 @@ from aioresponses import aioresponses
 from aioresponses.core import RequestCall
 
 import aioengiebelgium
-from aioengiebelgium import _tokens
+from aioengiebelgium import _auth, _tokens
 from aioengiebelgium._auth import (
     _FIELD_ERROR_MARKER,
     AuthFlow,
@@ -609,6 +609,113 @@ async def test_auth_flow_context_exit_keeps_injected_session_open() -> None:
             async with await _start_flow(client, auth_session=injected):
                 pass
             assert not injected.closed
+
+
+async def test_close_aborts_live_flow_and_closes_created_session(
+    created_sessions: list[aiohttp.ClientSession],
+) -> None:
+    """Closing the client aborts a flow still waiting for its code."""
+    with aioresponses() as m:
+        _register_credentials_phase(m)
+        client = EngieBeClient()
+        flow = await _start_flow(client)
+        assert not created_sessions[0].closed
+
+        await client.close()
+
+    assert created_sessions[0].closed
+    with pytest.raises(EngieBeAuthenticationError, match="already finished"):
+        await flow.async_submit_mfa("123456")
+
+
+async def test_close_after_finished_submit_does_not_abort_twice(
+    created_sessions: list[aiohttp.ClientSession],
+) -> None:
+    """A flow that finished on its own is no longer tracked at close."""
+    with aioresponses() as m:
+        _register_credentials_phase(m)
+        client = EngieBeClient()
+        async with await _start_flow(client) as flow:
+            _register_submit_shortcircuit(m, state=flow._expected_state)
+            await flow.async_submit_mfa("123456")
+        assert not client._flows
+
+        await client.close()
+
+    assert created_sessions[0].closed
+    assert client.access_token == _TOKEN_RESPONSE["access_token"]
+
+
+async def test_close_aborts_live_flow_but_keeps_injected_session_open() -> None:
+    """Closing the client finishes a live flow without closing a caller's session."""
+    with aioresponses() as m:
+        _register_credentials_phase(m)
+        async with aiohttp.ClientSession() as injected:
+            client = EngieBeClient()
+            flow = await _start_flow(client, auth_session=injected)
+
+            await client.close()
+
+            assert not injected.closed
+    with pytest.raises(EngieBeAuthenticationError, match="already finished"):
+        await flow.async_submit_mfa("123456")
+
+
+async def test_close_during_in_flight_submit_cannot_adopt_tokens(
+    monkeypatch: pytest.MonkeyPatch,
+    created_sessions: list[aiohttp.ClientSession],
+) -> None:
+    """A submit still in its code phase when close runs gets no tokens adopted."""
+    reached = asyncio.Event()
+    release = asyncio.Event()
+
+    async def blocking_exchange_token(*args: Any, **kwargs: Any) -> tuple[str, str]:
+        del args, kwargs
+        reached.set()
+        await release.wait()
+        return "new-access", "new-refresh"
+
+    monkeypatch.setattr(_auth, "exchange_token", blocking_exchange_token)
+
+    with aioresponses() as m:
+        _register_credentials_phase(m)
+        client = EngieBeClient()
+        flow = await _start_flow(client)
+        _register_submit_shortcircuit(m, state=flow._expected_state)
+
+        task = asyncio.create_task(flow.async_submit_mfa("123456"))
+        await reached.wait()
+        await client.close()
+        release.set()
+
+        with pytest.raises(EngieBeClientClosedError):
+            await task
+
+    assert created_sessions[0].closed
+
+
+async def test_start_authentication_finishing_after_close_aborts_its_session(
+    monkeypatch: pytest.MonkeyPatch,
+    created_sessions: list[aiohttp.ClientSession],
+) -> None:
+    """A credentials phase that outlives a close leaves no session open."""
+    real_prime = _auth._prime_mfa_challenge
+    clients: list[EngieBeClient] = []
+
+    async def closing_prime(*args: Any, **kwargs: Any) -> dict[str, str]:
+        await clients[0].close()
+        return await real_prime(*args, **kwargs)
+
+    monkeypatch.setattr(_auth, "_prime_mfa_challenge", closing_prime)
+
+    with aioresponses() as m:
+        _register_credentials_phase(m)
+        client = EngieBeClient()
+        clients.append(client)
+        with pytest.raises(EngieBeClientClosedError):
+            await _start_flow(client)
+
+    assert created_sessions[0].closed
 
 
 async def test_start_authentication_missing_login_state_raises() -> None:
@@ -1774,15 +1881,15 @@ async def test_refresh_waiting_on_the_lock_raises_once_closed(
     assert exchanges == []
 
 
-async def test_login_completing_after_close_raises_client_closed() -> None:
-    """A login finishing after the client closed cannot adopt its tokens."""
+async def test_login_completing_after_close_is_refused_by_the_aborted_flow() -> None:
+    """A login cannot finish after the client closed: close aborted the flow."""
     with aioresponses() as m:
         _register_credentials_phase(m)
         client = EngieBeClient()
         flow = await _start_flow(client)
         _register_submit_shortcircuit(m, state=flow._expected_state)
         await client.close()
-        with pytest.raises(EngieBeClientClosedError):
+        with pytest.raises(EngieBeAuthenticationError, match="already finished"):
             await flow.async_submit_mfa("123456")
 
 
