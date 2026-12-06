@@ -50,6 +50,9 @@ class EngieBeClientClosedError(EngieBeError):
     """The client was closed. Create a new EngieBeClient."""
 
 
+_CLOSED_MESSAGE = "Client is closed. Create a new EngieBeClient"
+
+
 def _api_error_for(status: int) -> EngieBeError:
     """Build the exception for an HTTP error status.
 

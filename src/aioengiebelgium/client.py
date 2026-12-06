@@ -86,6 +86,7 @@ from .const import (
     UsageGranularity,
 )
 from .exceptions import (
+    _CLOSED_MESSAGE,
     EngieBeAuthenticationError,
     EngieBeClientClosedError,
     EngieBeCommunicationError,
@@ -186,8 +187,10 @@ class EngieBeClient:
     async def close(self) -> None:
         """Close the client.
 
-        Waits for an in-flight on_token_refresh delivery to finish, then
-        closes the session only if this client created it.
+        Waits for an in-flight on_token_refresh delivery to finish and lets
+        a rotation started before the close finish, then closes the session
+        only if this client created it. New token work after the close
+        raises EngieBeClientClosedError.
         """
         self._closed = True
         await self._tokens.aclose()
@@ -618,8 +621,7 @@ class EngieBeClient:
 
     def _raise_if_closed(self) -> None:
         if self._closed:
-            msg = "Client is closed. Create a new EngieBeClient"
-            raise EngieBeClientClosedError(msg)
+            raise EngieBeClientClosedError(_CLOSED_MESSAGE)
 
     def _ensure_session(self) -> aiohttp.ClientSession:
         self._raise_if_closed()
