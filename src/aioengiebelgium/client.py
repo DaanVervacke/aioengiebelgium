@@ -235,8 +235,9 @@ class EngieBeClient:
     async def async_refresh_token(self) -> tuple[str, str]:
         """Refresh tokens. Returns (new_access_token, new_refresh_token).
 
-        With an on_token_refresh callback set, the call returns only after
-        the callback persisted the newest pair, so keep the callback fast.
+        With an on_token_refresh callback set, a call that rotated returns
+        only after the callback persisted the newest pair, so keep the
+        callback fast.
         """
         self._raise_if_closed()
         return await self._tokens.refresh()
