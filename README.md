@@ -158,7 +158,7 @@ raises `EngieBeClientClosedError`.
 | `refresh_token` | `str \| None` | Current refresh token, or `None` when unauthenticated. |
 | `access_token_expiry` | `datetime \| None` | Expiry from the access token's JWT `exp` claim, or `None` when unknown. |
 | `subject` | `str \| None` | JWT `sub` claim of the access token, the stable account identifier. |
-| `is_access_token_expired(now)` | `bool` | `True` when the expiry is known and `now` is at or past it. `now` must be timezone-aware, otherwise `ValueError` is raised. |
+| `is_access_token_expired(now)` | `bool` | `True` when the expiry is known and `now` is at or past it. `now` must be timezone-aware, otherwise `EngieBeInvalidArgumentsError` is raised. |
 
 ### Authentication
 
@@ -191,7 +191,7 @@ duplicate start time. A non-zero count means the response is incomplete.
 | `async_get_happy_hour_event(business_agreement_number)` | `HappyHourEvent` | Today's and tomorrow's happy hour windows. |
 | `async_get_happy_hour_month_report(business_agreement_number, year, month)` | `HappyHourMonthReport` | The happy hour month report with its electricity and gas usage, cost breakdowns and the month total. |
 | `async_get_usage_details(business_agreement_number, start_date, end_date, granularity=UsageGranularity.HOURLY, *, include_simulation=False)` | `UsageDetailsResponse` | Energy usage and costs for a date range, per hour, day, month or year. Gas energy (kWh) and cost come back next to electricity when the business agreement has a gas contract. |
-| `async_get_solar_surplus_forecasts(business_agreement_number, delivery_point_id)` | `SolarSurplusForecasts` | Solar surplus forecasts for a delivery point, given as the EAN with its `_ID<n>` suffix. Raises `ValueError` for any other shape. |
+| `async_get_solar_surplus_forecasts(business_agreement_number, delivery_point_id)` | `SolarSurplusForecasts` | Solar surplus forecasts for a delivery point, given as the EAN with its `_ID<n>` suffix. Raises `EngieBeInvalidArgumentsError` for any other shape. |
 | `async_get_feature_flag(business_agreement_number, flag)` | `FeatureFlag` | Query a boolean feature flag for a business agreement. |
 | `async_get_tou_schedules(business_agreement_number)` | `TouSchedulesResponse` | Time-of-use tariff schedules. |
 | `async_get_account_balance(business_agreement_number)` | `AccountBalance` | The billing account balance. |
@@ -251,8 +251,8 @@ Client errors derive from `EngieBeError`, which carries an optional HTTP
 | `EngieBeAuthenticationError` | `EngieBeError` | Authentication errors: bad credentials, no token held, an expired or rejected token, an ambiguous login response, or an MFA submit after the flow finished. |
 | `EngieBeMfaError` | `EngieBeAuthenticationError` | MFA-related errors, such as an invalid code. |
 
-Catch a subclass before its parent. Invalid arguments raise `ValueError` before
-any request is sent:
+Catch a subclass before its parent. Invalid arguments raise
+`EngieBeInvalidArgumentsError` before any request is sent:
 
 - A business agreement or customer account number that is not all digits.
   Spaces are removed before the check.

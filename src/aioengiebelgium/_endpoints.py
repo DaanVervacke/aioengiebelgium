@@ -38,6 +38,7 @@ from .const import (
 from .exceptions import (
     EngieBeCommunicationError,
     EngieBeEpexNotPublishedError,
+    EngieBeInvalidArgumentsError,
 )
 from .models import (
     AccountBalance,
@@ -189,7 +190,7 @@ def _clean_digits(label: str, value: str) -> str:
     cleaned = value.replace(" ", "")
     if not _DIGITS_RE.fullmatch(cleaned):
         msg = f"{label} must be digits: {cleaned!r}"
-        raise ValueError(msg)
+        raise EngieBeInvalidArgumentsError(msg)
     return cleaned
 
 
@@ -204,19 +205,19 @@ def _clean_can(value: str) -> str:
 def _validate_ean(label: str, value: str) -> None:
     if not _EAN_RE.fullmatch(value):
         msg = f"{label} must be digits with an optional _ID<n> suffix: {value!r}"
-        raise ValueError(msg)
+        raise EngieBeInvalidArgumentsError(msg)
 
 
 def _validate_delivery_point_id(value: str) -> None:
     if not _DELIVERY_POINT_ID_RE.fullmatch(value):
         msg = f"delivery point id must be digits with an _ID<n> suffix: {value!r}"
-        raise ValueError(msg)
+        raise EngieBeInvalidArgumentsError(msg)
 
 
 def _validate_positive_id(label: str, value: int) -> None:
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         msg = f"{label} must be a positive integer: {value!r}"
-        raise ValueError(msg)
+        raise EngieBeInvalidArgumentsError(msg)
 
 
 def _validate_date_range(
@@ -228,16 +229,16 @@ def _validate_date_range(
 ) -> None:
     if start > end:
         msg = f"{start_label} {start} is after {end_label} {end}"
-        raise ValueError(msg)
+        raise EngieBeInvalidArgumentsError(msg)
 
 
 def _validate_year_month(year: int, month: int) -> None:
     if not _MIN_MONTH <= month <= _MAX_MONTH:
         msg = f"month must be between {_MIN_MONTH} and {_MAX_MONTH}: {month}"
-        raise ValueError(msg)
+        raise EngieBeInvalidArgumentsError(msg)
     if not _MIN_YEAR <= year <= _MAX_YEAR:
         msg = f"year must be between {_MIN_YEAR} and {_MAX_YEAR}: {year}"
-        raise ValueError(msg)
+        raise EngieBeInvalidArgumentsError(msg)
 
 
 @dataclass(frozen=True, slots=True)
@@ -280,13 +281,13 @@ class UpdateSessionChargeSettingsArgs:
         _validate_positive_id("vehicle id", self.vehicle_id)
         if self.departure_time_override.tzinfo is None:
             msg = "departure_time_override must be timezone-aware"
-            raise ValueError(msg)
+            raise EngieBeInvalidArgumentsError(msg)
         if self.departure_time_override > datetime.now(UTC) + _MAX_DEPARTURE_OVERRIDE_AHEAD:
             msg = (
                 "departure_time_override can be at most "
                 f"{_MAX_DEPARTURE_OVERRIDE_AHEAD.days} days ahead: {self.departure_time_override}"
             )
-            raise ValueError(msg)
+            raise EngieBeInvalidArgumentsError(msg)
         level = self.target_battery_level
         if (
             isinstance(level, bool)
@@ -297,10 +298,10 @@ class UpdateSessionChargeSettingsArgs:
                 f"target_battery_level must be an integer between {_MIN_BATTERY_LEVEL} "
                 f"and {_MAX_BATTERY_LEVEL}: {level!r}"
             )
-            raise ValueError(msg)
+            raise EngieBeInvalidArgumentsError(msg)
         if not isinstance(self.direct, bool):
             msg = f"direct must be a bool: {self.direct!r}"
-            raise ValueError(msg)  # noqa: TRY004
+            raise EngieBeInvalidArgumentsError(msg)
 
 
 @dataclass(frozen=True, slots=True)
@@ -324,10 +325,10 @@ class ChargingSessionsArgs:
         _validate_date_range(self.start_date, self.end_date)
         if self.page_number < 0:
             msg = f"page_number must not be negative: {self.page_number}"
-            raise ValueError(msg)
+            raise EngieBeInvalidArgumentsError(msg)
         if self.page_size < 1:
             msg = f"page_size must be at least 1: {self.page_size}"
-            raise ValueError(msg)
+            raise EngieBeInvalidArgumentsError(msg)
 
 
 @dataclass(frozen=True, slots=True)
@@ -377,7 +378,7 @@ class PeaksArgs:
         last_day = calendar.monthrange(self.year, self.month)[1]
         if not _MIN_DAY <= self.day <= last_day:
             msg = f"day must be between {_MIN_DAY} and {last_day}: {self.day}"
-            raise ValueError(msg)
+            raise EngieBeInvalidArgumentsError(msg)
 
 
 def _peaks_params(args: PeaksArgs) -> dict[str, str]:
@@ -439,10 +440,10 @@ class MeterReadsArgs:
         object.__setattr__(self, "ban", _clean_ban(self.ban))
         if (self.start_date is None) != (self.end_date is None):
             msg = "start_date and end_date must be given together"
-            raise ValueError(msg)
+            raise EngieBeInvalidArgumentsError(msg)
         if self.latest and self.start_date is not None:
             msg = "latest cannot be combined with a date range"
-            raise ValueError(msg)
+            raise EngieBeInvalidArgumentsError(msg)
         if self.start_date is not None and self.end_date is not None:
             _validate_date_range(self.start_date, self.end_date)
 
@@ -457,10 +458,10 @@ class InvoicesArgs:
         object.__setattr__(self, "can", _clean_can(self.can))
         if self.page_number < 0:
             msg = f"page_number must not be negative: {self.page_number}"
-            raise ValueError(msg)
+            raise EngieBeInvalidArgumentsError(msg)
         if self.page_size < 1:
             msg = f"page_size must be at least 1: {self.page_size}"
-            raise ValueError(msg)
+            raise EngieBeInvalidArgumentsError(msg)
 
 
 @dataclass(frozen=True, slots=True)
@@ -500,7 +501,7 @@ class EpexArgs:
     def __post_init__(self) -> None:
         if self.from_dt.tzinfo is None or self.to_dt.tzinfo is None:
             msg = "timezone-aware datetimes required"
-            raise ValueError(msg)
+            raise EngieBeInvalidArgumentsError(msg)
         _validate_date_range(self.from_dt, self.to_dt, start_label="from_dt", end_label="to_dt")
 
 

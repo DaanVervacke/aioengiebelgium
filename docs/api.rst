@@ -36,7 +36,8 @@ still mean the activation worked, so confirm with
 customer's ENGIE service (the departure time and target battery level of the
 latest Smart Charge session). It has been run against a live account. ENGIE
 accepts a departure at most 7 days ahead and answers HTTP 500 beyond that, so
-the client rejects a later one with a :class:`ValueError` before sending.
+the client rejects a later one with
+:exc:`~aioengiebelgium.EngieBeInvalidArgumentsError` before sending.
 
 .. autoclass:: aioengiebelgium.EngieBeClient
    :members:
@@ -476,8 +477,10 @@ Exceptions
 ----------
 
 Client errors derive from :class:`~aioengiebelgium.EngieBeError`. Catch a
-subclass before its parent. Invalid arguments raise ``ValueError`` before any
-request is sent:
+subclass before its parent. Invalid arguments raise
+:class:`~aioengiebelgium.EngieBeInvalidArgumentsError` before any request is
+sent. It derives from both EngieBeError and ValueError, so either family
+catches it:
 
 - A business agreement or customer account number that is not all digits.
   Spaces are removed before the check.
@@ -488,6 +491,9 @@ request is sent:
 - A ``start_date`` after the ``end_date``, an EPEX datetime without a
   timezone, or a ``from_dt`` after ``to_dt``.
 - A ``vehicle_id`` or ``session_id`` that is not a positive integer.
+- A ``departure_time_override`` that is naive or further than 7 days
+  ahead, a ``target_battery_level`` outside 0-100, or a ``direct`` that
+  is not a bool.
 - A negative ``page_number`` or a ``page_size`` below 1.
 - For ``async_get_meter_reads``: only one of the two dates, or
   ``latest=True`` combined with a date range.
@@ -513,6 +519,10 @@ request is sent:
    :show-inheritance:
 
 .. autoclass:: aioengiebelgium.EngieBeError
+   :members:
+   :show-inheritance:
+
+.. autoclass:: aioengiebelgium.EngieBeInvalidArgumentsError
    :members:
    :show-inheritance:
 
