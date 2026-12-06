@@ -37,13 +37,24 @@ class EngieBeInvalidResponseError(EngieBeError):
 class EngieBeAuthenticationError(EngieBeError):
     """Authentication errors.
 
-    Bad credentials, no token held, an expired or rejected token, a login page
-    the flow cannot follow, or a token endpoint response without both tokens.
+    Bad credentials, no token held, an expired or rejected token, an
+    ambiguous login response, or an MFA submit after the flow finished.
     """
 
 
 class EngieBeMfaError(EngieBeAuthenticationError):
     """MFA-related errors (invalid code)."""
+
+
+class EngieBeAuthFlowError(EngieBeCommunicationError):
+    """The auth machinery could not follow the responses the server returned.
+
+    An unrecognized page, a missing authorize or challenge state, a resume
+    that did not reach the callback, an OAuth state mismatch, a callback
+    without an authorization code, or a token endpoint response without
+    both tokens. These are server-side or transient: retry the flow, and
+    only ask for credentials again when the error names them.
+    """
 
 
 class EngieBeClientClosedError(EngieBeError):

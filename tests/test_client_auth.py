@@ -37,6 +37,7 @@ from aioengiebelgium.const import (
 )
 from aioengiebelgium.exceptions import (
     EngieBeAuthenticationError,
+    EngieBeAuthFlowError,
     EngieBeClientClosedError,
     EngieBeCommunicationError,
     EngieBeError,
@@ -193,7 +194,7 @@ async def test_refresh_request_carries_grant_fields_and_rotates_token() -> None:
         pytest.param({"access_token": 5, "refresh_token": ["x"]}, id="wrong_types"),
     ],
 )
-async def test_refresh_token_response_with_unusable_tokens_raises_auth_error(
+async def test_refresh_token_response_with_unusable_tokens_raises_flow_error(
     payload: dict[str, object],
 ) -> None:
     """A token response with null, empty or non-string tokens never replaces the stored pair."""
@@ -205,19 +206,19 @@ async def test_refresh_token_response_with_unusable_tokens_raises_auth_error(
     with aioresponses() as m:
         m.post(_q(_TOKEN_URL), payload=payload)
         client = EngieBeClient(refresh_token="old-refresh", on_token_refresh=on_refresh)
-        with pytest.raises(EngieBeAuthenticationError, match="missing tokens"):
+        with pytest.raises(EngieBeAuthFlowError, match="missing tokens"):
             await client.async_refresh_token()
         assert client.refresh_token == "old-refresh"
         assert delivered == []
         await client.close()
 
 
-async def test_refresh_token_response_missing_tokens_raises_auth_error() -> None:
-    """A 200 token response without refresh_token surfaces as an auth error, not KeyError."""
+async def test_refresh_token_response_missing_tokens_raises_flow_error() -> None:
+    """A 200 token response without refresh_token surfaces as a flow error, not KeyError."""
     with aioresponses() as m:
         m.post(_q(_TOKEN_URL), payload={"access_token": "only-access"})
         client = EngieBeClient(refresh_token="old-refresh")
-        with pytest.raises(EngieBeAuthenticationError, match="missing tokens"):
+        with pytest.raises(EngieBeAuthFlowError, match="missing tokens"):
             await client.async_refresh_token()
         await client.close()
 
@@ -547,7 +548,7 @@ async def test_start_authentication_failure_closes_created_session(
     with aioresponses() as m:
         m.get(_q(_AUTHORIZE_URL), body="<html>no state here</html>")
         client = EngieBeClient()
-        with pytest.raises(EngieBeAuthenticationError):
+        with pytest.raises(EngieBeAuthFlowError):
             await client.async_start_authentication(_USERNAME, _PASSWORD)
 
     assert len(created_sessions) == 1
@@ -559,7 +560,7 @@ async def test_start_authentication_failure_keeps_injected_session_open() -> Non
         m.get(_q(_AUTHORIZE_URL), body="<html>no state here</html>")
         async with aiohttp.ClientSession() as injected:
             client = EngieBeClient()
-            with pytest.raises(EngieBeAuthenticationError):
+            with pytest.raises(EngieBeAuthFlowError):
                 await _start_flow(client, auth_session=injected)
             assert not injected.closed
 
@@ -856,7 +857,7 @@ async def test_start_authentication_missing_mfa_state_raises() -> None:
         m.get(_q(_RESUME_URL), body="<html>no mfa state</html>")
 
         client = EngieBeClient()
-        with pytest.raises(EngieBeAuthenticationError, match="MFA challenge state"):
+        with pytest.raises(EngieBeAuthFlowError, match="MFA challenge state"):
             await client.async_start_authentication(_USERNAME, _PASSWORD)
 
 
@@ -973,7 +974,7 @@ async def test_submit_mfa_state_mismatch_raises(
             headers={"Location": _callback_url(state="attacker-state")},
             body="",
         )
-        with pytest.raises(EngieBeAuthenticationError, match="OAuth state mismatch"):
+        with pytest.raises(EngieBeAuthFlowError, match="OAuth state mismatch"):
             await flow.async_submit_mfa("123456")
 
     assert created_sessions[0].closed
@@ -998,9 +999,7 @@ async def test_submit_mfa_resume_to_non_callback_location_raises(
             headers={"Location": "https://auth.example.invalid/u/interstitial"},
             body="",
         )
-        with pytest.raises(
-            EngieBeAuthenticationError, match="Resume did not redirect to the callback"
-        ):
+        with pytest.raises(EngieBeAuthFlowError, match="Resume did not redirect to the callback"):
             await flow.async_submit_mfa("123456")
 
     assert created_sessions[0].closed
@@ -1025,9 +1024,7 @@ async def test_submit_mfa_callback_prefix_without_query_raises(
             headers={"Location": f"{REDIRECT_URI}attacker"},
             body="",
         )
-        with pytest.raises(
-            EngieBeAuthenticationError, match="Resume did not redirect to the callback"
-        ):
+        with pytest.raises(EngieBeAuthFlowError, match="Resume did not redirect to the callback"):
             await flow.async_submit_mfa("123456")
 
     assert created_sessions[0].closed
@@ -1051,7 +1048,7 @@ async def test_submit_mfa_callback_missing_code_raises(
             headers={"Location": f"{REDIRECT_URI}?state={flow._expected_state}"},
             body="",
         )
-        with pytest.raises(EngieBeAuthenticationError, match="missing authorization code"):
+        with pytest.raises(EngieBeAuthFlowError, match="missing authorization code"):
             await flow.async_submit_mfa("123456")
 
     assert created_sessions[0].closed
@@ -1175,10 +1172,11 @@ async def test_submit_mfa_unrecognized_page_is_not_a_wrong_code(
         client = EngieBeClient()
         flow = await _start_flow(client)
         m.post(_q(_mfa_submit_url(MfaMethod.SMS)), body="<html>wrong code, form returned</html>")
-        with pytest.raises(EngieBeAuthenticationError, match="unrecognized page") as excinfo:
+        with pytest.raises(EngieBeAuthFlowError, match="unrecognized page") as excinfo:
             await flow.async_submit_mfa("000000")
 
     assert not isinstance(excinfo.value, EngieBeMfaError)
+    assert not isinstance(excinfo.value, EngieBeAuthenticationError)
     assert created_sessions[0].closed
 
 
@@ -1203,7 +1201,7 @@ async def test_submit_mfa_token_response_missing_tokens_raises(
         )
         m.post(_q(_TOKEN_URL), payload={"access_token": "only-access"})
 
-        with pytest.raises(EngieBeAuthenticationError, match="missing tokens"):
+        with pytest.raises(EngieBeAuthFlowError, match="missing tokens"):
             await flow.async_submit_mfa("123456")
 
     assert created_sessions[0].closed
@@ -1265,7 +1263,7 @@ async def test_submit_mfa_after_failure_raises(
             headers={"Location": _callback_url(state="attacker-state")},
             body="",
         )
-        with pytest.raises(EngieBeAuthenticationError, match="OAuth state mismatch"):
+        with pytest.raises(EngieBeAuthFlowError, match="OAuth state mismatch"):
             await flow.async_submit_mfa("123456")
         with pytest.raises(EngieBeAuthenticationError, match="already finished"):
             await flow.async_submit_mfa("123456")

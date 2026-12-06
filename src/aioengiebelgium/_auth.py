@@ -26,6 +26,7 @@ from .const import (
 )
 from .exceptions import (
     EngieBeAuthenticationError,
+    EngieBeAuthFlowError,
     EngieBeMfaError,
     _api_error_for,
 )
@@ -232,7 +233,8 @@ class AuthFlow:
 
         A submit after the flow finished raises EngieBeAuthenticationError.
         A wrong code raises EngieBeMfaError and leaves the flow open for a
-        corrected retry.
+        corrected retry. A page the flow cannot follow raises
+        EngieBeAuthFlowError.
         """
         if self._finished:
             msg = "The login flow already finished"
@@ -282,7 +284,7 @@ class AuthFlow:
         if not _state_from_redirect(body, mfa_headers):
             _raise_for_non_auth_error(mfa_status)
             msg = "MFA submission returned an unrecognized page (no continuation state)"
-            raise EngieBeAuthenticationError(msg)
+            raise EngieBeAuthFlowError(msg)
 
         _body, resp_headers = await _resume_authorization(
             self._session, self._login_state, timeout=self._timeout
@@ -291,7 +293,7 @@ class AuthFlow:
         location = resp_headers.get("Location", "")
         if not location.startswith(f"{REDIRECT_URI}?"):
             msg = "Resume did not redirect to the callback"
-            raise EngieBeAuthenticationError(msg)
+            raise EngieBeAuthFlowError(msg)
         auth_code = self._extract_callback_code(location)
         _LOGGER.debug("auth step: authorization code received")
 
@@ -300,11 +302,11 @@ class AuthFlow:
     def _extract_callback_code(self, location: str) -> str:
         if _query_param(location, "state") != self._expected_state:
             msg = "OAuth state mismatch"
-            raise EngieBeAuthenticationError(msg)
+            raise EngieBeAuthFlowError(msg)
         auth_code = _query_param(location, "code")
         if not auth_code:
             msg = "Callback redirect missing authorization code"
-            raise EngieBeAuthenticationError(msg)
+            raise EngieBeAuthFlowError(msg)
         return auth_code
 
     async def _exchange_code_for_tokens(self, auth_code: str) -> tuple[str, str]:
@@ -362,7 +364,7 @@ async def start_auth_flow(
     authorize_state = _state_from_redirect(body, authorize_headers)
     if not authorize_state:
         msg = "Failed to extract authorize state from response"
-        raise EngieBeAuthenticationError(msg)
+        raise EngieBeAuthFlowError(msg)
     _LOGGER.debug("auth step: authorize page fetched")
 
     identifier_body, _ = await _auth_request(
@@ -415,7 +417,7 @@ async def start_auth_flow(
     mfa_challenge_state = _state_from_redirect(body, resume_headers)
     if not mfa_challenge_state:
         msg = "Failed to extract MFA challenge state"
-        raise EngieBeAuthenticationError(msg)
+        raise EngieBeAuthFlowError(msg)
 
     mfa_form_inputs = await _prime_mfa_challenge(
         session, mfa_challenge_state, mfa_method, timeout=timeout

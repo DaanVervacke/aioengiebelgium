@@ -32,7 +32,11 @@ raises :class:`~aioengiebelgium.EngieBeAuthenticationError`. Call
 ``async_abort`` to give up. It closes the login session if the flow created
 it. Use the flow as ``async with flow:`` to call ``async_abort`` when the
 block exits, including on cancellation. Bad credentials or an expired token raise
-:class:`~aioengiebelgium.EngieBeAuthenticationError`.
+:class:`~aioengiebelgium.EngieBeAuthenticationError`. A page or response the
+flow cannot follow raises
+:class:`~aioengiebelgium.EngieBeAuthFlowError`, a communication error: the
+failure is server-side or transient, so retry the flow instead of asking
+for credentials again.
 
 ``async_submit_mfa`` returns the new ``(access_token, refresh_token)`` pair
 and also passes it to ``on_token_refresh``.
