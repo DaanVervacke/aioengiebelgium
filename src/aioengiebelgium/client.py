@@ -187,10 +187,10 @@ class EngieBeClient:
     async def close(self) -> None:
         """Close the client.
 
-        Waits for an in-flight on_token_refresh delivery to finish and lets
-        a rotation started before the close finish, then closes the session
-        only if this client created it. New token work after the close
-        raises EngieBeClientClosedError.
+        Waits for an in-flight on_token_refresh delivery and delivers a
+        rotation recorded before the close, then closes the session only
+        if this client created it. New token work after the close raises
+        EngieBeClientClosedError.
         """
         self._closed = True
         await self._tokens.aclose()
