@@ -140,21 +140,8 @@ from .models import (
 _LOGGER = logging.getLogger(__name__)
 
 
-def _as_float(value: Any) -> float:
-    try:
-        return float(value)
-    except ValueError, TypeError:
-        return 0.0
-
-
-def _as_int(value: Any) -> int:
-    try:
-        return int(value)
-    except ValueError, TypeError:
-        return 0
-
-
 def _as_float_or_none(value: Any) -> float | None:
+    """Coerce to a float. Malformed and non-numeric input becomes None."""
     try:
         return float(value)
     except ValueError, TypeError:
@@ -162,6 +149,7 @@ def _as_float_or_none(value: Any) -> float | None:
 
 
 def _as_int_or_none(value: Any) -> int | None:
+    """Coerce to an int. Malformed and non-numeric input becomes None."""
     try:
         return int(value)
     except ValueError, TypeError:
