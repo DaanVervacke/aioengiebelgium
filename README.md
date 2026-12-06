@@ -244,10 +244,11 @@ Client errors derive from `EngieBeError`, which carries an optional HTTP
 | `EngieBeError` | `Exception` | Base exception for all client errors. |
 | `EngieBeClientClosedError` | `EngieBeError` | The client was used after `close()`. |
 | `EngieBeCommunicationError` | `EngieBeError` | Communication errors: network failure, non-auth HTTP >= 400. |
+| `EngieBeAuthFlowError` | `EngieBeCommunicationError` | The auth machinery could not follow the responses the server returned: an unrecognized page, a missing authorize or challenge state, a resume that did not reach the callback, an OAuth state mismatch, a callback without an authorization code, or a token response without both tokens. Server-side or transient, so retry the flow and only ask for credentials again when the error names them. |
 | `EngieBeTimeoutError` | `EngieBeCommunicationError` | The request timed out. Retrying a getter is safe. After a service action, check the service status before you retry. |
 | `EngieBeEpexNotPublishedError` | `EngieBeCommunicationError` | EPEX day-ahead prices are not yet published for the requested window (HTTP 404). |
 | `EngieBeInvalidResponseError` | `EngieBeError` | A response below HTTP 400 that the client cannot use: a body that is not the expected JSON object, or a status outside 2xx from a call that expects no body. |
-| `EngieBeAuthenticationError` | `EngieBeError` | Authentication errors: bad credentials, no token held, an expired or rejected token, a login page the flow cannot follow, a token endpoint response without both tokens, or an MFA submit after the flow finished. |
+| `EngieBeAuthenticationError` | `EngieBeError` | Authentication errors: bad credentials, no token held, an expired or rejected token, an ambiguous login response, or an MFA submit after the flow finished. |
 | `EngieBeMfaError` | `EngieBeAuthenticationError` | MFA-related errors, such as an invalid code. |
 
 Catch a subclass before its parent. Invalid arguments raise `ValueError` before

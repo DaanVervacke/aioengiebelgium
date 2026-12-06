@@ -6,6 +6,7 @@ import pytest
 
 from aioengiebelgium.exceptions import (
     EngieBeAuthenticationError,
+    EngieBeAuthFlowError,
     EngieBeClientClosedError,
     EngieBeCommunicationError,
     EngieBeEpexNotPublishedError,
@@ -53,9 +54,23 @@ def test_authentication_handler_catches_mfa_error() -> None:
         raise EngieBeMfaError(msg)
 
 
+def test_auth_flow_error_is_a_communication_error() -> None:
+    err = EngieBeAuthFlowError("unrecognized page")
+    assert isinstance(err, EngieBeCommunicationError)
+    assert not isinstance(err, EngieBeAuthenticationError)
+
+
+def test_authentication_handler_does_not_catch_auth_flow_error() -> None:
+    msg = "unrecognized page"
+    with pytest.raises(EngieBeError) as excinfo:
+        raise EngieBeAuthFlowError(msg)
+    assert not isinstance(excinfo.value, EngieBeAuthenticationError)
+
+
 @pytest.mark.parametrize(
     "exception_type",
     [
+        EngieBeAuthFlowError,
         EngieBeAuthenticationError,
         EngieBeClientClosedError,
         EngieBeCommunicationError,

@@ -23,6 +23,7 @@ from .const import (
 )
 from .exceptions import (
     EngieBeAuthenticationError,
+    EngieBeAuthFlowError,
     EngieBeClientClosedError,
     EngieBeCommunicationError,
     EngieBeEpexNotPublishedError,
@@ -217,6 +218,7 @@ __all__ = [
     "EnergyScoreDataAvailability",
     "EnergyScoreDetails",
     "EnergyScoreQuestionAnswer",
+    "EngieBeAuthFlowError",
     "EngieBeAuthenticationError",
     "EngieBeClient",
     "EngieBeClientClosedError",

@@ -496,6 +496,10 @@ request is sent:
    :members:
    :show-inheritance:
 
+.. autoclass:: aioengiebelgium.EngieBeAuthFlowError
+   :members:
+   :show-inheritance:
+
 .. autoclass:: aioengiebelgium.EngieBeClientClosedError
    :members:
    :show-inheritance:

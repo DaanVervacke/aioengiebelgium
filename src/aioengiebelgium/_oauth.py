@@ -10,6 +10,7 @@ from ._transport import DEFAULT_TIMEOUT, json_object, request
 from .const import AUTH_BASE_URL, USER_AGENT_NATIVE
 from .exceptions import (
     EngieBeAuthenticationError,
+    EngieBeAuthFlowError,
     EngieBeError,
     _api_error_for,
 )
@@ -67,5 +68,5 @@ async def exchange_token(
         isinstance(refresh_token, str) and refresh_token
     ):
         msg = "Token endpoint response missing tokens"
-        raise EngieBeAuthenticationError(msg)
+        raise EngieBeAuthFlowError(msg)
     return access_token, refresh_token
