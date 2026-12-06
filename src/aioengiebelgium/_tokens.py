@@ -184,8 +184,8 @@ class TokenLifecycle:
 
         A caller that waited on the lock while another caller rotated
         receives that rotated pair without a second request. With an
-        on_rotation callback set, the call returns only after the callback
-        persisted the newest pair. Callback errors are logged and never
+        on_rotation callback set, a call that rotated returns only after
+        the callback persisted the newest pair. Callback errors are logged and never
         raised. The callback runs outside the token lock, may re-enter,
         and must not hang: it is awaited inline. Raises
         EngieBeClientClosedError once the lifecycle is closed.
