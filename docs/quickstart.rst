@@ -35,13 +35,13 @@ pair.
    async def first_login() -> None:
        # First run: log in with MFA. on_token_refresh saves the tokens.
        async with EngieBeClient(on_token_refresh=persist_tokens) as client:
-           flow = await client.async_start_authentication(
+           async with await client.async_start_authentication(
                "user@example.com",
                "password",
                mfa_method=MfaMethod.SMS,
-           )
-           # Once you receive your MFA code, then:
-           await flow.async_submit_mfa("123456")
+           ) as flow:
+               # Once you receive your MFA code, then:
+               await flow.async_submit_mfa("123456")
 
            relations = await client.async_get_customer_account_relations()
            for relation in relations.accounts:
