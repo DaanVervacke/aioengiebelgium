@@ -6,6 +6,54 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Before 1.0, breaking changes ship as minor bumps.
 
+## [0.15.0] - 2026-12-06
+
+### Bug Fixes
+
+- Parse the month report electricity blocks from the dual fuel keys (#33)
+- Retry an optional-auth request without the authorization header (#40)
+- Reject an EPEX window whose from_dt is after its to_dt (#41)
+- Keep comm preferences entries with an empty categories list (#42)
+- Keep comm preferences categories and items without an id (#43)
+- Keep invoice documents and billing periods without their ids (#44)
+- Count dropped EPEX duplicate slots as skipped entries (#45)
+- Count a malformed charging session in skipped entries (#46)
+- Key the service point energy-type map by the payload EAN (#47)
+- Reuse the MFA error page inputs on a corrected retry (#48)
+- Wait for a pending token delivery on close (#49)
+- Reject a repeat MFA submit after the login flow finished (#51)
+- Simplify the refresh concurrency guard to the changed-token check (#52)
+- Count skipped energy sharing entries and parse raw mappings once (#53)
+- Derive the app scheme from one constant (#54)
+- Parse refundBlocked through one boolean coercion helper (#55)
+- Relax the uv_build upper version bound (#68)
+
+### Documentation
+
+- Add module docstrings and plain has_tou wording (#56)
+
+### Features
+
+- Align the EPEX granularity enum with the wire strings (#34)
+- Rename the service points response after its metering items (#35)
+- Parse the month report year month into a date (#36)
+- Merge the simulated flow models into one type (#37)
+- Derive the usage flat sums from the breakdown (#38)
+- Keep missing numeric wire values as none (#39)
+
+### Maintenance
+
+- Bump soupsieve from 3.0.4 to 4.0 (#29)
+- Bump ruff (#30)
+- Bump types-pyyaml (#31)
+- Bump release-drafter/release-drafter (#64)
+- Bump the dev-dependencies group with 2 updates (#65)
+- Bump syrupy from 6.1.1 to 7.0.1 (#66)
+- Bump types-pyyaml (#67)
+- Bump astral-sh/setup-uv (#69)
+- Bump the dev-dependencies group with 3 updates (#70)
+- Bump types-pyyaml (#71)
+
 ## [0.14.0] - 2026-11-10
 
 ### Bug Fixes
@@ -310,7 +358,8 @@ Before 1.0, breaking changes ship as minor bumps.
 
 - Initial release.
 
-[Unreleased]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.11.0...v0.12.0
