@@ -51,6 +51,11 @@ You must persist every rotated pair durably. If you keep using the old
 refresh token after a rotation, the next refresh fails and the user has to
 log in again.
 
+The call that rotated the tokens awaits the callback before it continues,
+so the pair is persisted before any dependent request runs. Keep the
+callback fast and never blocking: a slow storage write stalls every
+authenticated request waiting on that rotation.
+
 Deliveries to the callback are ordered and run in their own task, so
 cancelling a request does not stop them. A pair superseded before delivery
 is dropped, so the callback always ends on the newest pair. Closing the

@@ -19,7 +19,9 @@ Argument               Meaning
                        the first authenticated request refreshes the pair.
 ``on_token_refresh``   Async callback that receives each new
                        ``(access_token, refresh_token)`` pair. A pair
-                       superseded before delivery is skipped.
+                       superseded before delivery is skipped. The call
+                       that rotated awaits the callback before it
+                       continues, so keep it fast.
 ``request_timeout``    Per-request timeout in seconds. Defaults to ``30.0``.
 =====================  ==========================================================
 

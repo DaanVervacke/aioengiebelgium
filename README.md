@@ -91,9 +91,10 @@ using the old refresh token after a rotation, the next refresh fails and the use
 has to log in again.
 
 The client logs an exception raised by `on_token_refresh` and continues. It does
-not re-raise it, so handle and report storage failures inside the callback.
-Closing the client waits for a delivery in flight, so a queued pair is never
-dropped by a close.
+not re-raise it, so handle and report storage failures inside the callback. The
+call that rotated the tokens awaits the callback before it continues, so keep it
+fast and never blocking. Closing the client waits for a delivery in flight, so a
+queued pair is never dropped by a close.
 
 ## EPEX prices
 
@@ -140,7 +141,7 @@ keyword-only.
 | `client_id` | `str` | `DEFAULT_CLIENT_ID` | OAuth client id used for the Auth0 flow. |
 | `access_token` | `str \| None` | `None` | Previously stored access token. Skips the login flow. |
 | `refresh_token` | `str \| None` | `None` | Previously stored refresh token. Rotated on every refresh. On its own it also skips the login flow: the first authenticated request refreshes the pair. EPEX calls do not. |
-| `on_token_refresh` | `Callable[[str, str], Awaitable[None]] \| None` | `None` | Async callback receiving the new `(access_token, refresh_token)` pair after each rotation. A pair superseded before delivery is skipped. |
+| `on_token_refresh` | `Callable[[str, str], Awaitable[None]] \| None` | `None` | Async callback receiving the new `(access_token, refresh_token)` pair after each rotation. A pair superseded before delivery is skipped. The call that rotated awaits the callback before it continues, so keep it fast. |
 | `request_timeout` | `float` | `30.0` | Per-request timeout in seconds. |
 
 Close the client with `await client.close()`, or use it as `async with
