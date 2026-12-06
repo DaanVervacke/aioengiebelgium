@@ -26,6 +26,21 @@ def _cancel_aimed_at_current_task() -> bool:
     return task is None or task.cancelling() > 0
 
 
+async def _wait_for_delivery(delivery: asyncio.Task[None]) -> None:
+    """Wait for a delivery task without taking a cancel aimed at it.
+
+    The drain task itself never waits on its own delivery, and a cancel
+    aimed at the delivery does not land on the caller waiting for it.
+    """
+    if asyncio.current_task() is delivery:
+        return
+    try:
+        await asyncio.shield(delivery)
+    except asyncio.CancelledError:
+        if _cancel_aimed_at_current_task():
+            raise
+
+
 def _jwt_payload(token: str) -> dict[str, Any]:
     try:
         _header, payload_b64, _signature = token.split(".")
@@ -105,14 +120,10 @@ class TokenLifecycle:
         if self._pending:
             await self._deliver_pending()
         delivery = self._delivery
-        if delivery is None or asyncio.current_task() is delivery:
+        if delivery is None:
             return
-        try:
-            await asyncio.shield(delivery)
-        except asyncio.CancelledError:
-            if _cancel_aimed_at_current_task():
-                raise
-        if self._delivery is delivery:
+        await _wait_for_delivery(delivery)
+        if self._delivery is delivery and asyncio.current_task() is not delivery:
             self._delivery = None
 
     @property
@@ -156,7 +167,11 @@ class TokenLifecycle:
     async def adopt(self, access_token: str, refresh_token: str) -> None:
         """Adopt a pair obtained by a completed auth flow and notify the consumer.
 
-        Raises EngieBeClientClosedError once the lifecycle is closed.
+        With an on_rotation callback set, the call returns only after the
+        callback persisted the pair. Callback errors are logged, not raised.
+        The callback runs outside the token lock, may re-enter, and must not
+        hang: it is awaited inline. Raises EngieBeClientClosedError once the
+        lifecycle is closed.
         """
         async with self._lock:
             if self._closed:
@@ -168,8 +183,12 @@ class TokenLifecycle:
         """Refresh tokens. Returns (new_access_token, new_refresh_token).
 
         A caller that waited on the lock while another caller rotated
-        receives that rotated pair without a second request. Raises
-        EngieBeClientClosedError once the lifecycle is closed.
+        receives that rotated pair without a second request. With an
+        on_rotation callback set, the call returns only after the callback
+        persisted the newest pair. Callback errors are logged, not raised.
+        The callback runs outside the token lock, may re-enter, and must not
+        hang: it is awaited inline. Raises EngieBeClientClosedError once
+        the lifecycle is closed.
         """
         if not self._refresh_token:
             msg = "No refresh token available"
@@ -212,20 +231,27 @@ class TokenLifecycle:
         if self._on_rotation is not None:
             self._pending.append((self._rotation_seq, access_token, refresh_token))
 
-    async def _deliver_pending(self) -> None:
-        """Start draining queued deliveries unless a drain already runs.
+    def pending_delivery(self) -> asyncio.Task[None] | None:
+        """The delivery task now running, or None when nothing is pending."""
+        return self._delivery
 
-        The drain runs in its own task, so cancelling the caller does not stop
-        the delivery of newer pairs.
+    async def _deliver_pending(self) -> None:
+        """Deliver queued pairs, waiting until the consumer persisted the newest.
+
+        The drain runs in its own task, so cancelling the caller does not
+        stop the delivery of newer pairs. Every caller waits for it: a
+        concurrent refresher also returns only after the consumer's
+        callback persisted the newest pair. The callback runs outside the
+        token lock and may re-enter, and the drain task itself never waits
+        on its own delivery.
         """
         if self._on_rotation is None:
             return
-        if self._delivery is not None and not self._delivery.done():
-            return
-        self._delivery = asyncio.get_running_loop().create_task(
-            self._drain_pending(self._on_rotation)
-        )
-        await asyncio.shield(self._delivery)
+        if self._delivery is None or self._delivery.done():
+            self._delivery = asyncio.get_running_loop().create_task(
+                self._drain_pending(self._on_rotation)
+            )
+        await _wait_for_delivery(self._delivery)
 
     async def _drain_pending(self, on_rotation: Callable[[str, str], Awaitable[None]]) -> None:
         """Deliver queued pairs in rotation order, dropping superseded ones."""

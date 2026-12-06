@@ -1430,9 +1430,10 @@ async def test_stale_rotation_delivery_dropped(caplog: pytest.LogCaptureFixture)
     """A delivery superseded by newer rotations is dropped. The newest pair lands last.
 
     The first rotation's delivery stalls (asyncio event) past two further
-    rotations.  Deliveries stay in rotation order: the stalled one finishes
-    first, the superseded middle one never fires, and the newest pair is the
-    last thing the consumer observes, and an older pair never overwrites it.
+    rotations, and every refresher waits for it: deliveries stay in
+    rotation order, the stalled one finishes first, the superseded middle
+    one never fires, and the newest pair is the last thing the consumer
+    observes, and an older pair never overwrites it.
     """
     deliveries: list[tuple[str, str]] = []
     first_delivery_started = asyncio.Event()
@@ -1453,10 +1454,15 @@ async def test_stale_rotation_delivery_dropped(caplog: pytest.LogCaptureFixture)
         client = EngieBeClient(refresh_token="refresh-0", on_token_refresh=callback)
         first = asyncio.ensure_future(client.async_refresh_token())
         await first_delivery_started.wait()
-        assert await client.async_refresh_token() == ("access-2", "refresh-2")
-        assert await client.async_refresh_token() == ("access-3", "refresh-3")
+        second = asyncio.ensure_future(client.async_refresh_token())
+        third = asyncio.ensure_future(client.async_refresh_token())
+        await asyncio.sleep(0)
+        assert not second.done()
+        assert not third.done()
         release_first_delivery.set()
         with caplog.at_level(logging.DEBUG, logger="aioengiebelgium"):
+            assert await asyncio.wait_for(second, timeout=5) == ("access-2", "refresh-2")
+            assert await asyncio.wait_for(third, timeout=5) == ("access-3", "refresh-3")
             assert await asyncio.wait_for(first, timeout=5) == ("access-1", "refresh-1")
         await client.close()
 
@@ -1486,17 +1492,84 @@ async def test_cancelled_delivery_still_delivers_newest_pair() -> None:
         client = EngieBeClient(refresh_token="refresh-0", on_token_refresh=callback)
         first = asyncio.ensure_future(client.async_refresh_token())
         await first_delivery_started.wait()
-        assert await client.async_refresh_token() == ("access-2", "refresh-2")
+        second = asyncio.ensure_future(client.async_refresh_token())
+        await asyncio.sleep(0)
+        assert not second.done()
         first.cancel()
         with pytest.raises(asyncio.CancelledError):
             await first
         release_first_delivery.set()
-        delivery = client._tokens._delivery
+        assert await asyncio.wait_for(second, timeout=5) == ("access-2", "refresh-2")
+        delivery = client._tokens.pending_delivery()
         assert delivery is not None
         await asyncio.wait_for(delivery, timeout=5)
         await client.close()
 
     assert deliveries[-1] == ("access-2", "refresh-2")
+
+
+async def test_concurrent_refresher_waits_for_the_newest_delivery() -> None:
+    """A second refresh during a stalled delivery waits for the consumer's write."""
+    deliveries: list[tuple[str, str]] = []
+    first_delivery_started = asyncio.Event()
+    release_first_delivery = asyncio.Event()
+
+    async def callback(access: str, refresh: str) -> None:
+        if not first_delivery_started.is_set():
+            first_delivery_started.set()
+            await release_first_delivery.wait()
+        deliveries.append((access, refresh))
+
+    with aioresponses() as m:
+        for n in (1, 2):
+            m.post(
+                _q(_TOKEN_URL),
+                payload={"access_token": f"access-{n}", "refresh_token": f"refresh-{n}"},
+            )
+        client = EngieBeClient(refresh_token="refresh-0", on_token_refresh=callback)
+        first = asyncio.ensure_future(client.async_refresh_token())
+        await first_delivery_started.wait()
+        second = asyncio.ensure_future(client.async_refresh_token())
+        await asyncio.sleep(0)
+        assert not second.done()
+        release_first_delivery.set()
+        assert await asyncio.wait_for(second, timeout=5) == ("access-2", "refresh-2")
+        assert deliveries == [
+            ("access-1", "refresh-1"),
+            ("access-2", "refresh-2"),
+        ]
+        assert await asyncio.wait_for(first, timeout=5) == ("access-1", "refresh-1")
+        await client.close()
+
+
+async def test_adopt_waits_for_an_inflight_delivery() -> None:
+    """Adopt returns only after a delivery in flight persisted its pair."""
+    deliveries: list[tuple[str, str]] = []
+    first_delivery_started = asyncio.Event()
+    release_first_delivery = asyncio.Event()
+
+    async def callback(access: str, refresh: str) -> None:
+        if not first_delivery_started.is_set():
+            first_delivery_started.set()
+            await release_first_delivery.wait()
+        deliveries.append((access, refresh))
+
+    with aioresponses() as m:
+        m.post(_q(_TOKEN_URL), payload=_TOKEN_RESPONSE)
+        client = EngieBeClient(refresh_token="old-refresh", on_token_refresh=callback)
+        first = asyncio.ensure_future(client.async_refresh_token())
+        await first_delivery_started.wait()
+        adopt = asyncio.ensure_future(client._tokens.adopt("adopt-access", "adopt-refresh"))
+        await asyncio.sleep(0)
+        assert not adopt.done()
+        release_first_delivery.set()
+        await asyncio.wait_for(adopt, timeout=5)
+        assert deliveries[-1] == ("adopt-access", "adopt-refresh")
+        assert await asyncio.wait_for(first, timeout=5) == (
+            _TOKEN_RESPONSE["access_token"],
+            _TOKEN_RESPONSE["refresh_token"],
+        )
+        await client.close()
 
 
 async def test_callback_raising_cancelled_error_is_logged(
@@ -1517,7 +1590,7 @@ async def test_callback_raising_cancelled_error_is_logged(
 
 
 async def test_cancelling_the_delivery_task_stops_it() -> None:
-    """Cancelling the delivery task itself still cancels it."""
+    """Cancelling the delivery task itself cancels it, not the refresher."""
     started = asyncio.Event()
 
     async def callback(_access: str, _refresh: str) -> None:
@@ -1529,11 +1602,13 @@ async def test_cancelling_the_delivery_task_stops_it() -> None:
         client = EngieBeClient(refresh_token="old-refresh", on_token_refresh=callback)
         refresh = asyncio.ensure_future(client.async_refresh_token())
         await started.wait()
-        delivery = client._tokens._delivery
+        delivery = client._tokens.pending_delivery()
         assert delivery is not None
         delivery.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await refresh
+        assert await asyncio.wait_for(refresh, timeout=5) == (
+            _TOKEN_RESPONSE["access_token"],
+            _TOKEN_RESPONSE["refresh_token"],
+        )
         assert delivery.cancelled()
         await client.close()
 
@@ -1570,7 +1645,7 @@ async def test_close_awaits_a_stalled_token_delivery() -> None:
 async def test_close_survives_a_delivery_cancelled_underneath(
     created_sessions: list[aiohttp.ClientSession],
 ) -> None:
-    """A delivery cancelled while close waits does not push its cancel onto the closer."""
+    """A delivery cancelled while close waits lands its cancel on nobody."""
     delivery_started = asyncio.Event()
 
     async def callback(_access: str, _refresh: str) -> None:
@@ -1584,11 +1659,13 @@ async def test_close_survives_a_delivery_cancelled_underneath(
         await delivery_started.wait()
         closing = asyncio.ensure_future(client.close())
         await asyncio.sleep(0)
-        delivery = client._tokens._delivery
+        delivery = client._tokens.pending_delivery()
         assert delivery is not None
         delivery.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await refresh
+        assert await asyncio.wait_for(refresh, timeout=5) == (
+            _TOKEN_RESPONSE["access_token"],
+            _TOKEN_RESPONSE["refresh_token"],
+        )
         await asyncio.wait_for(closing, timeout=5)
 
     assert created_sessions[0].closed
