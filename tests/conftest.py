@@ -4,6 +4,7 @@ import inspect
 import json
 import re
 from collections.abc import Callable
+from functools import cache
 from pathlib import Path
 from typing import Any, cast
 from unittest.mock import Mock
@@ -58,6 +59,12 @@ def _q(url: str) -> re.Pattern[str]:
     return re.compile(rf"^{re.escape(url)}(\?.*)?$")
 
 
+@cache
+def _html_fixture(name: str) -> str:
+    """Load a sanitized real HTML trace from tests/fixtures once per session."""
+    return (FIXTURES_DIR / name).read_text()
+
+
 def _hidden_inputs(fields: dict[str, str]) -> str:
     return "".join(
         f'<input type="hidden" name="{name}" value="{value}"/>' for name, value in fields.items()
@@ -69,35 +76,6 @@ def _redirect_body(state: str, path: str = "/u/x") -> str:
     return (
         f"<html><body><p>Found. Redirecting to "
         f'<a href="{path}?state={state}&amp;ui_locales=nl">go</a></p></body></html>'
-    )
-
-
-def _identifier_body(state: str) -> str:
-    """GET /u/login/identifier: primary form carrying capability flags + state."""
-    return (
-        f'<html><form class="_form-login-id" data-form-primary="true" method="POST">'
-        f"{_hidden_inputs({'state': state, **_IDENTIFIER_CAPABILITIES})}"
-        f"</form></html>"
-    )
-
-
-def _password_body(state: str) -> str:
-    """GET /u/login/password: primary form carrying capability flags + state."""
-    return (
-        f'<html><form class="_form-login-password" data-form-primary="true" method="POST">'
-        f"{_hidden_inputs({'state': state, **_PASSWORD_CAPABILITIES})}"
-        f"</form></html>"
-    )
-
-
-def _mfa_sms_body(state: str) -> str:
-    """GET /u/mfa-sms-challenge: primary form + a pick-authenticator secondary form."""
-    return (
-        f"<html>"
-        f'<form data-form-primary="true" method="POST">{_hidden_inputs({"state": state})}</form>'
-        f'<form class="ulp-action-form-pick-authenticator" method="POST">'
-        f"{_hidden_inputs({'state': state})}</form>"
-        f"</html>"
     )
 
 
@@ -139,17 +117,20 @@ def _mfa_submit_path(mfa: MfaMethod) -> str:
 
 
 def _register_credentials_phase(m: aioresponses, *, mfa: MfaMethod = MfaMethod.SMS) -> None:
-    """Register mocks for the credentials phase of the login flow."""
+    """Register mocks for the credentials phase of the login flow.
+
+    The identifier, password and SMS challenge pages are the captured real
+    Auth0 pages, so the harvest runs against the true page shapes. Only the
+    edges without a capture run on hand-built bodies.
+    """
     m.get(_q(_AUTHORIZE_URL), body=_redirect_body(_OAUTH_STATE, "/u/login/identifier"))
-    m.get(_q(_LOGIN_IDENTIFIER_URL), body=_identifier_body(_OAUTH_STATE))
+    m.get(_q(_LOGIN_IDENTIFIER_URL), body=_html_fixture("auth_page_identifier.html"))
     m.post(_q(_LOGIN_IDENTIFIER_URL), body=_redirect_body(_OAUTH_STATE, "/u/login/password"))
-    m.get(_q(_LOGIN_PASSWORD_URL), body=_password_body(_OAUTH_STATE))
+    m.get(_q(_LOGIN_PASSWORD_URL), body=_html_fixture("auth_page_password.html"))
     m.post(_q(_LOGIN_PASSWORD_URL), body=_redirect_body(_LOGIN_STATE, "/authorize/resume"))
     m.get(_q(_RESUME_URL), body=_redirect_body(_MFA_STATE, f"/u/mfa-{mfa.value}-challenge"))
-    if mfa is MfaMethod.SMS:
-        m.get(_q(_MFA_SMS_URL), body=_mfa_sms_body(_MFA_STATE))
-    else:
-        m.get(_q(_MFA_SMS_URL), body=_mfa_sms_body(_MFA_STATE))
+    m.get(_q(_MFA_SMS_URL), body=_html_fixture("auth_page_mfa_sms.html"))
+    if mfa is not MfaMethod.SMS:
         m.post(_q(_MFA_SMS_URL), body=_redirect_body(_MFA_STATE, "/u/mfa-login-options"))
         m.get(_q(_MFA_LOGIN_OPTIONS_URL), body=_mfa_login_options_body(_MFA_STATE))
         m.post(
