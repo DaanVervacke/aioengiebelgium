@@ -442,18 +442,30 @@ class EngieBeClient:
         return await self._call(ELECTRIC_VEHICLES, CanArgs(can=customer_account_number))
 
     async def async_get_vehicle_charge_settings(self, vehicle_id: int) -> VehicleChargeSettings:
-        """Fetch the Smart Charge settings of a vehicle: departure times and battery levels."""
+        """Fetch the Smart Charge settings of a vehicle: departure times and battery levels.
+
+        The wire API sends vehicle and charging session ids as integers, so
+        ``vehicle_id`` is an int, unlike the string ids of the billing side.
+        """
         return await self._call(VEHICLE_CHARGE_SETTINGS, VehicleArgs(vehicle_id=vehicle_id))
 
     async def async_get_latest_charging_session(self, vehicle_id: int) -> ChargingSessionDetails:
-        """Fetch the latest charging session of a vehicle with its energy per interval."""
+        """Fetch the latest charging session of a vehicle with its energy per interval.
+
+        ``vehicle_id`` is an int: the wire API numbers vehicles and charging
+        sessions, while the billing side uses string ids.
+        """
         return await self._call(LATEST_CHARGING_SESSION, VehicleArgs(vehicle_id=vehicle_id))
 
     async def async_get_latest_charging_session_charge_settings(
         self,
         vehicle_id: int,
     ) -> ChargingSessionChargeSettings:
-        """Fetch the target battery level and departure time of the latest charging session."""
+        """Fetch the target battery level and departure time of the latest charging session.
+
+        ``vehicle_id`` is an int: the wire API numbers vehicles and charging
+        sessions, while the billing side uses string ids.
+        """
         args = VehicleArgs(vehicle_id=vehicle_id)
         return await self._call(LATEST_CHARGING_SESSION_CHARGE_SETTINGS, args)
 
@@ -505,7 +517,11 @@ class EngieBeClient:
         return await self._call(CHARGING_SESSIONS, args)
 
     async def async_get_charging_session(self, session_id: int) -> ChargingSessionDetails:
-        """Fetch one charging session with its energy per interval."""
+        """Fetch one charging session with its energy per interval.
+
+        ``session_id`` is an int: the wire API numbers charging sessions,
+        unlike the string ids of the billing side.
+        """
         return await self._call(CHARGING_SESSION, ChargingSessionArgs(session_id=session_id))
 
     async def async_get_charging_sessions_summary(
@@ -527,7 +543,13 @@ class EngieBeClient:
         *,
         granularity: EpexGranularity = EpexGranularity.HOURLY,
     ) -> EpexPayload:
-        """Fetch EPEX day-ahead market prices."""
+        """Fetch EPEX day-ahead market prices.
+
+        The window is spelled ``from_dt`` and ``to_dt`` because the market
+        quotes datetimes, not calendar dates. Day-ahead prices appear in
+        the afternoon before the delivery day, so a window without them
+        raises EngieBeEpexNotPublishedError.
+        """
         args = EpexArgs(from_dt=from_dt, to_dt=to_dt, granularity=granularity)
         return await self._call(EPEX_PRICES, args)
 
@@ -568,7 +590,12 @@ class EngieBeClient:
         return await self._call(INVOICES, args)
 
     async def async_get_invoice_document(self, invoice_id: str) -> bytes:
-        """Download the PDF document of an invoice. Returns the raw PDF bytes."""
+        """Download the PDF document of an invoice. Returns the raw PDF bytes.
+
+        ``invoice_id`` is a digit string. The wire API types each resource
+        id its own way: vehicle and charging session ids are integers,
+        while ids on the billing side are digit strings.
+        """
         return await self._call(INVOICE_DOCUMENT, InvoiceArgs(invoice_id=invoice_id))
 
     async def async_export_charging_sessions(

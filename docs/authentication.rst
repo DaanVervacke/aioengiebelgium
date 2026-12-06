@@ -12,13 +12,13 @@ once you receive the code.
 
 
    async def login(client: EngieBeClient) -> None:
-       flow = await client.async_start_authentication(
+       async with await client.async_start_authentication(
            "user@example.com",
            "password",
            mfa_method=MfaMethod.SMS,
-       )
-       # Once you receive your MFA code, then:
-       await flow.async_submit_mfa("123456")
+       ) as flow:
+           # Once you receive your MFA code, then:
+           await flow.async_submit_mfa("123456")
 
 ``MfaMethod`` selects the second-factor channel. The known values are
 ``SMS`` and ``EMAIL``.
