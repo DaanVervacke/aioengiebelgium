@@ -3083,6 +3083,25 @@ def test_parse_usage_details_counts_skipped_entries() -> None:
     assert result.skipped_entries == 1
 
 
+def test_parse_usage_details_dst_spring_day_has_23_hours(load_fixture: LoadFixture) -> None:
+    result = parse_usage_details(load_fixture("usage_details_dst_spring.json"))
+    assert len(result.items) == 23
+    assert result.items[0].start.utcoffset() == timedelta(hours=1)
+    assert result.items[-1].start.utcoffset() == timedelta(hours=2)
+    assert result.items[-1].partial_data is True
+    assert result.total is None
+
+
+def test_parse_usage_details_dst_fall_day_has_25_hours(load_fixture: LoadFixture) -> None:
+    result = parse_usage_details(load_fixture("usage_details_dst_fall.json"))
+    assert len(result.items) == 25
+    assert {item.start.utcoffset() for item in result.items} == {
+        timedelta(hours=1),
+        timedelta(hours=2),
+    }
+    assert [item.partial_data for item in result.items][-2:] == [True, True]
+
+
 @pytest.mark.parametrize(
     ("parser", "fixture_name"),
     [
@@ -3400,6 +3419,20 @@ def test_parse_meter_reads_history_fixture_keeps_both_origins(load_fixture: Load
     result = parse_meter_reads(load_fixture("meter_reads_history.json"))
     assert {read.origin for read in result.items} == {"OFFICIAL", "INFORMATIVE"}
     assert {read.division for read in result.items} == {"ELECTRICITY", "GAS"}
+
+
+def test_parse_meter_reads_sorts_items_the_server_sent_out_of_order(
+    load_fixture: LoadFixture,
+) -> None:
+    result = parse_meter_reads(load_fixture("meter_reads_history.json"))
+    assert [(r.read_date, r.ean, r.origin, r.division) for r in result.items] == [
+        (date(2023, 9, 1), "541448820000000001", "INFORMATIVE", "GAS"),
+        (date(2023, 9, 1), "541448820000000001", "OFFICIAL", "GAS"),
+        (date(2023, 9, 1), "541448820000000002", "INFORMATIVE", "ELECTRICITY"),
+        (date(2023, 12, 1), "541448820000000001", "OFFICIAL", "GAS"),
+        (date(2023, 12, 1), "541448820000000002", "OFFICIAL", "ELECTRICITY"),
+        (date(2024, 4, 30), "541448820000000002", "OFFICIAL", "ELECTRICITY"),
+    ]
 
 
 def test_parse_meter_reads_latest_fixture_keeps_index_ranges(load_fixture: LoadFixture) -> None:

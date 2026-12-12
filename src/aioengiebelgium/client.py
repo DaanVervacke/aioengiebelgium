@@ -350,7 +350,23 @@ class EngieBeClient:
         *,
         include_simulation: bool = False,
     ) -> UsageDetailsResponse:
-        """Fetch energy usage details for a date range."""
+        """Fetch energy usage details for a date range.
+
+        ``end_date`` is exclusive: the half-open range
+        ``[start_date, end_date)``. Items carry ``start`` and ``end`` in
+        Brussels local time, with 25 or 23 items on a daylight-saving
+        transition day. Gas volumes are hourly kWh and sit next to
+        electricity when the business agreement has a gas contract.
+
+        The server returns the entire requested range in one response
+        with no window limit, and silently starts at the first data the
+        installation ever produced, so a request reaching further back
+        yields no error but fewer items. Hours of the most recent day
+        arrive with ``partial_data`` set and firm up roughly a day later,
+        so re-fetching a recent window returns corrections. Granularities
+        agree with each other: hourly values sum to the daily value of
+        the same day.
+        """
         args = UsageArgs(
             ban=business_agreement_number,
             start_date=start_date,
@@ -407,7 +423,16 @@ class EngieBeClient:
         start_date: date | None = None,
         end_date: date | None = None,
     ) -> MeterReadsResponse:
-        """Fetch meter reads: the latest only, a date range, or the full history by default."""
+        """Fetch meter reads: the latest only, a date range, or the full history by default.
+
+        The server returns items in no particular order, so they come back
+        sorted by read date, EAN, origin and division, with a missing origin
+        or division sorting first. Register indexes are
+        absolute meter counters. Electricity is split over the
+        high-load and low-load registers, gas comes in cubic meters.
+        The full history reaches back to the first data of the
+        installation.
+        """
         args = MeterReadsArgs(
             ban=business_agreement_number,
             latest=latest,
@@ -596,7 +621,8 @@ class EngieBeClient:
         The window is spelled ``from_dt`` and ``to_dt`` because the market
         quotes datetimes, not calendar dates. Day-ahead prices appear in
         the afternoon before the delivery day, so a window without them
-        raises EngieBeEpexNotPublishedError.
+        raises EngieBeEpexNotPublishedError. The endpoint also serves
+        years of history, so the same call works for backfilling.
         """
         args = EpexArgs(from_dt=from_dt, to_dt=to_dt, granularity=granularity)
         return await self._call(EPEX_PRICES, args)
