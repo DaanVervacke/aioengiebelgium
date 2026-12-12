@@ -425,8 +425,9 @@ class EngieBeClient:
     ) -> MeterReadsResponse:
         """Fetch meter reads: the latest only, a date range, or the full history by default.
 
-        The server returns items in no particular order, so the parser
-        sorts them by read date, EAN, origin and division. Register indexes are
+        The server returns items in no particular order, so they come back
+        sorted by read date, EAN, origin and division, with a missing origin
+        or division sorting first. Register indexes are
         absolute meter counters. Electricity is split over the
         high-load and low-load registers, gas comes in cubic meters.
         The full history reaches back to the first data of the

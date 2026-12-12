@@ -1142,7 +1142,11 @@ class MeterRead:
 
 @dataclass(frozen=True, slots=True)
 class MeterReadsResponse:
-    """Response from the meter-reads endpoint."""
+    """Response from the meter-reads endpoint.
+
+    ``items`` is sorted by read date, then EAN, origin and division.
+    A missing origin or division sorts first.
+    """
 
     items: tuple[MeterRead, ...] = ()
     skipped_entries: int = 0

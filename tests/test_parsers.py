@@ -3089,6 +3089,7 @@ def test_parse_usage_details_dst_spring_day_has_23_hours(load_fixture: LoadFixtu
     assert result.items[0].start.utcoffset() == timedelta(hours=1)
     assert result.items[-1].start.utcoffset() == timedelta(hours=2)
     assert result.items[-1].partial_data is True
+    assert result.total is None
 
 
 def test_parse_usage_details_dst_fall_day_has_25_hours(load_fixture: LoadFixture) -> None:
