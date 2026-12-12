@@ -1,0 +1,26 @@
+{
+  "items": [
+    {
+      "year": 2026,
+      "month": 1,
+      "dailyPeaks": [],
+      "peakOfTheMonth": { "peakKWh": 1.331, "peakKW": 5.324, "time": "2026-01-14T18:00:00+01:00" }
+    },
+    {
+      "year": 2026,
+      "month": 8,
+      "dailyPeaks": [],
+      "captar": { "averageCaptarPeakPeriod": 2, "peak": 3.404 },
+      "peakOfTheMonth": { "peakKWh": 0.702, "peakKW": 2.808, "time": "2026-08-19T11:00:00+01:00" },
+      "previousPeakOfTheMonth": { "peakKWh": 0.61, "peakKW": 2.44, "time": "2026-08-03T10:00:00+01:00" }
+    },
+    {
+      "year": 2026,
+      "month": 12,
+      "dailyPeaks": [],
+      "captar": { "averageCaptarPeakPeriod": 6, "peak": 4.296 },
+      "peakOfTheMonth": { "peakKWh": 1.089, "peakKW": 4.356, "time": "2026-12-07T17:30:00+01:00" },
+      "previousPeakOfTheMonth": { "peakKWh": 1.021, "peakKW": 4.084, "time": "2026-12-06T09:15:00+01:00" }
+    }
+  ]
+}

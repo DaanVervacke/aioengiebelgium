@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "year": 2026,
+      "month": 2,
+      "dailyPeaks": [
+        { "peakKWh": 0.556, "peakKW": 2.224, "time": "2026-02-03T18:45:00+01:00" }
+      ],
+      "peakOfTheMonth": { "peakKWh": 0.556, "peakKW": 2.224, "time": "2026-02-03T18:45:00+01:00" }
+    }
+  ]
+}

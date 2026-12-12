@@ -87,6 +87,7 @@ from aioengiebelgium.parsers import (
     parse_meter_reads,
     parse_monthly_billed_budget,
     parse_monthly_peaks,
+    parse_peaks,
     parse_prices,
     parse_reward_balance,
     parse_reward_payouts,
@@ -258,6 +259,145 @@ def test_parse_monthly_peaks_drops_naive_datetimes() -> None:
     )
     assert len(result.daily_peaks) == 1
     assert result.daily_peaks[0].peak_kw == 2.1
+
+
+def test_parse_peaks_full_month_with_captar(load_fixture: LoadFixture) -> None:
+    result = parse_peaks(load_fixture("peaks_v2_month_with_captar.json"))
+    assert result.skipped_entries == 0
+    (item,) = result.items
+    assert item.year == 2026
+    assert item.month == 12
+    assert item.captar is not None
+    assert item.captar.peak_kw == 4.296
+    assert item.captar.average_captar_peak_period == 6
+    assert item.peak_of_the_month is not None
+    assert item.peak_of_the_month.peak_kw == 4.356
+    assert item.peak_of_the_month.time.isoformat() == "2026-12-07T17:30:00+01:00"
+    assert item.previous_peak_of_the_month is not None
+    assert item.previous_peak_of_the_month.peak_kwh == 1.021
+    assert [p.peak_kw for p in item.daily_peaks] == [4.356, 4.084]
+
+
+def test_parse_peaks_item_for_lookup(load_fixture: LoadFixture) -> None:
+    result = parse_peaks(load_fixture("peaks_v2_year.json"))
+    assert [i.month for i in result.items] == [1, 8, 12]
+    august = result.item_for(2026, 8)
+    assert august is not None
+    assert august.captar is not None
+    assert august.captar.average_captar_peak_period == 2
+    january = result.item_for(2026, 1)
+    assert january is not None
+    assert january.captar is None
+    assert result.item_for(2026, 2) is None
+
+
+def test_parse_peaks_empty_range(load_fixture: LoadFixture) -> None:
+    result = parse_peaks(load_fixture("peaks_v2_empty_range.json"))
+    assert result.items == ()
+    assert result.skipped_entries == 0
+
+
+def test_parse_peaks_absent_previous_peak_of_the_month(load_fixture: LoadFixture) -> None:
+    result = parse_peaks(load_fixture("peaks_v2_previous_peak_absent.json"))
+    (item,) = result.items
+    assert item.peak_of_the_month is not None
+    assert item.previous_peak_of_the_month is None
+    assert item.captar is None
+
+
+def test_parse_peaks_explicit_null_previous_peak_of_the_month() -> None:
+    result = parse_peaks(
+        {
+            "items": [
+                {
+                    "year": 2026,
+                    "month": 2,
+                    "peakOfTheMonth": {
+                        "peakKWh": 0.556,
+                        "peakKW": 2.224,
+                        "time": "2026-02-03T18:45:00+01:00",
+                    },
+                    "previousPeakOfTheMonth": None,
+                }
+            ]
+        }
+    )
+    (item,) = result.items
+    assert item.previous_peak_of_the_month is None
+
+
+def test_parse_peaks_missing_time_skips_and_counts_daily_peak() -> None:
+    result = parse_peaks(
+        {
+            "items": [
+                {
+                    "year": 2026,
+                    "month": 12,
+                    "dailyPeaks": [
+                        {"peakKWh": 1.089, "peakKW": 4.356, "time": "2026-12-07T17:30:00+01:00"},
+                        {"peakKWh": 1.0, "peakKW": 4.0},
+                        {
+                            "peakKWh": 0.9,
+                            "peakKW": 3.6,
+                            "time": "2026-12-08T09:15:00",
+                        },
+                    ],
+                    "peakOfTheMonth": None,
+                }
+            ]
+        }
+    )
+    (item,) = result.items
+    assert len(item.daily_peaks) == 1
+    assert result.skipped_entries == 2
+
+
+def test_parse_peaks_drops_malformed_month_items() -> None:
+    result = parse_peaks({"items": [{"year": 2026, "month": 12}, "not-an-object", 42]})
+    assert len(result.items) == 1
+    assert result.skipped_entries == 2
+
+
+def test_parse_peaks_non_dict_captar_parses_as_none_without_count() -> None:
+    result = parse_peaks(
+        {
+            "items": [
+                {
+                    "year": 2026,
+                    "month": 12,
+                    "captar": "not-an-object",
+                    "peakOfTheMonth": {
+                        "peakKWh": 1.089,
+                        "peakKW": 4.356,
+                        "time": "2026-12-07T17:30:00+01:00",
+                    },
+                }
+            ]
+        }
+    )
+    (item,) = result.items
+    assert item.captar is None
+    assert result.skipped_entries == 0
+
+
+def test_parse_peaks_missing_peak_fields_stay_none() -> None:
+    result = parse_peaks(
+        {
+            "items": [
+                {
+                    "year": 2026,
+                    "month": 12,
+                    "dailyPeaks": [{"time": "2026-12-07T17:30:00+01:00"}],
+                    "peakOfTheMonth": {"time": "2026-12-07T17:30:00+01:00"},
+                }
+            ]
+        }
+    )
+    (item,) = result.items
+    assert item.daily_peaks[0].peak_kw is None
+    assert item.daily_peaks[0].peak_kwh is None
+    assert item.peak_of_the_month is not None
+    assert item.peak_of_the_month.peak_kw is None
 
 
 def test_parse_account_balance_missing_overview() -> None:

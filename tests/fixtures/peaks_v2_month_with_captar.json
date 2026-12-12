@@ -1,0 +1,18 @@
+{
+  "items": [
+    {
+      "year": 2026,
+      "month": 12,
+      "dailyPeaks": [
+        { "peakKWh": 1.08900000, "peakKW": 4.35600000, "time": "2026-12-07T17:30:00+01:00" },
+        { "peakKWh": 1.02100000, "peakKW": 4.08400000, "time": "2026-12-06T09:15:00+01:00" }
+      ],
+      "captar": {
+        "averageCaptarPeakPeriod": 6,
+        "peak": 4.29600000
+      },
+      "peakOfTheMonth": { "peakKWh": 1.08900000, "peakKW": 4.35600000, "time": "2026-12-07T17:30:00+01:00" },
+      "previousPeakOfTheMonth": { "peakKWh": 1.02100000, "peakKW": 4.08400000, "time": "2026-12-06T09:15:00+01:00" }
+    }
+  ]
+}
