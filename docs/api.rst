@@ -122,6 +122,9 @@ the response is incomplete.
 .. autoclass:: aioengiebelgium.BusinessAgreementDetail
    :members:
 
+.. autoclass:: aioengiebelgium.Captar
+   :members:
+
 .. autoclass:: aioengiebelgium.ChargeSettingValue
    :members:
 
@@ -320,6 +323,12 @@ the response is incomplete.
 .. autoclass:: aioengiebelgium.Peak
    :members:
 
+.. autoclass:: aioengiebelgium.PeaksMonthItem
+   :members:
+
+.. autoclass:: aioengiebelgium.PeaksResponse
+   :members:
+
 .. autoclass:: aioengiebelgium.PricePeriod
    :members:
 
@@ -369,6 +378,9 @@ the response is incomplete.
    :members:
 
 .. autoclass:: aioengiebelgium.SolarSurplusSlot
+   :members:
+
+.. autoclass:: aioengiebelgium.TimedPeak
    :members:
 
 .. autoclass:: aioengiebelgium.TouCombinedDirectionSchedule

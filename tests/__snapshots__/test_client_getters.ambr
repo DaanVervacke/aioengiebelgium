@@ -3731,6 +3731,172 @@
     year=2024,
   )
 # ---
+# name: test_getter_parses_payload_and_sends_expected_request[peaks_v2_bare_ean]
+  PeaksResponse(
+    items=tuple(
+      PeaksMonthItem(
+        captar=Captar(
+          average_captar_peak_period=6,
+          peak_kw=4.296,
+        ),
+        daily_peaks=tuple(
+          TimedPeak(
+            peak_kw=4.356,
+            peak_kwh=1.089,
+            time=datetime.datetime(2026, 12, 7, 17, 30, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+          ),
+          TimedPeak(
+            peak_kw=4.084,
+            peak_kwh=1.021,
+            time=datetime.datetime(2026, 12, 6, 9, 15, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+          ),
+        ),
+        month=12,
+        peak_of_the_month=TimedPeak(
+          peak_kw=4.356,
+          peak_kwh=1.089,
+          time=datetime.datetime(2026, 12, 7, 17, 30, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+        ),
+        previous_peak_of_the_month=TimedPeak(
+          peak_kw=4.084,
+          peak_kwh=1.021,
+          time=datetime.datetime(2026, 12, 6, 9, 15, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+        ),
+        year=2026,
+      ),
+    ),
+    skipped_entries=0,
+  )
+# ---
+# name: test_getter_parses_payload_and_sends_expected_request[peaks_v2_captar_without_daily_peaks]
+  PeaksResponse(
+    items=tuple(
+      PeaksMonthItem(
+        captar=None,
+        daily_peaks=tuple(
+        ),
+        month=1,
+        peak_of_the_month=TimedPeak(
+          peak_kw=5.324,
+          peak_kwh=1.331,
+          time=datetime.datetime(2026, 1, 14, 18, 0, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+        ),
+        previous_peak_of_the_month=None,
+        year=2026,
+      ),
+      PeaksMonthItem(
+        captar=Captar(
+          average_captar_peak_period=2,
+          peak_kw=3.404,
+        ),
+        daily_peaks=tuple(
+        ),
+        month=8,
+        peak_of_the_month=TimedPeak(
+          peak_kw=2.808,
+          peak_kwh=0.702,
+          time=datetime.datetime(2026, 8, 19, 11, 0, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+        ),
+        previous_peak_of_the_month=TimedPeak(
+          peak_kw=2.44,
+          peak_kwh=0.61,
+          time=datetime.datetime(2026, 8, 3, 10, 0, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+        ),
+        year=2026,
+      ),
+      PeaksMonthItem(
+        captar=Captar(
+          average_captar_peak_period=6,
+          peak_kw=4.296,
+        ),
+        daily_peaks=tuple(
+        ),
+        month=12,
+        peak_of_the_month=TimedPeak(
+          peak_kw=4.356,
+          peak_kwh=1.089,
+          time=datetime.datetime(2026, 12, 7, 17, 30, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+        ),
+        previous_peak_of_the_month=TimedPeak(
+          peak_kw=4.084,
+          peak_kwh=1.021,
+          time=datetime.datetime(2026, 12, 6, 9, 15, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+        ),
+        year=2026,
+      ),
+    ),
+    skipped_entries=0,
+  )
+# ---
+# name: test_getter_parses_payload_and_sends_expected_request[peaks_v2_default_flags]
+  PeaksResponse(
+    items=tuple(
+      PeaksMonthItem(
+        captar=Captar(
+          average_captar_peak_period=6,
+          peak_kw=4.296,
+        ),
+        daily_peaks=tuple(
+          TimedPeak(
+            peak_kw=4.356,
+            peak_kwh=1.089,
+            time=datetime.datetime(2026, 12, 7, 17, 30, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+          ),
+          TimedPeak(
+            peak_kw=4.084,
+            peak_kwh=1.021,
+            time=datetime.datetime(2026, 12, 6, 9, 15, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+          ),
+        ),
+        month=12,
+        peak_of_the_month=TimedPeak(
+          peak_kw=4.356,
+          peak_kwh=1.089,
+          time=datetime.datetime(2026, 12, 7, 17, 30, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+        ),
+        previous_peak_of_the_month=TimedPeak(
+          peak_kw=4.084,
+          peak_kwh=1.021,
+          time=datetime.datetime(2026, 12, 6, 9, 15, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+        ),
+        year=2026,
+      ),
+    ),
+    skipped_entries=0,
+  )
+# ---
+# name: test_getter_parses_payload_and_sends_expected_request[peaks_v2_empty_range]
+  PeaksResponse(
+    items=tuple(
+    ),
+    skipped_entries=0,
+  )
+# ---
+# name: test_getter_parses_payload_and_sends_expected_request[peaks_v2_previous_peak_absent]
+  PeaksResponse(
+    items=tuple(
+      PeaksMonthItem(
+        captar=None,
+        daily_peaks=tuple(
+          TimedPeak(
+            peak_kw=2.224,
+            peak_kwh=0.556,
+            time=datetime.datetime(2026, 2, 3, 18, 45, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+          ),
+        ),
+        month=2,
+        peak_of_the_month=TimedPeak(
+          peak_kw=2.224,
+          peak_kwh=0.556,
+          time=datetime.datetime(2026, 2, 3, 18, 45, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+        ),
+        previous_peak_of_the_month=None,
+        year=2026,
+      ),
+    ),
+    skipped_entries=0,
+  )
+# ---
 # name: test_getter_parses_payload_and_sends_expected_request[prices]
   PricesResponse(
     items=tuple(

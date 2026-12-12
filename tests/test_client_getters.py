@@ -35,6 +35,7 @@ from aioengiebelgium._endpoints import (
     MeterReadsArgs,
     MonthArgs,
     PeaksArgs,
+    PeaksRangeArgs,
     SolarArgs,
     UsageArgs,
     VehicleArgs,
@@ -89,6 +90,9 @@ _PRICES_URL = f"{BILLING_BASE_URL}/business-agreements/{_BAN}/supplier-energy-pr
 _RELATIONS_URL = f"{ACCOUNTS_BASE_URL}/customer-account-relations"
 _TOKEN_URL = f"{AUTH_BASE_URL}/oauth/token"
 _USAGE_DETAILS_URL = f"{ENERGY_INSIGHTS_V2_BASE_URL}/business-agreements/{_BAN}/usage-details"
+_PEAKS_V2_URL = (
+    f"{ENERGY_INSIGHTS_V2_BASE_URL}/business-agreements/{_BAN}/service-points/{_EAN}/peaks"
+)
 _ENERGY_SCORE_URL = f"{ENERGY_INSIGHTS_V2_BASE_URL}/business-agreements/{_BAN}/energy-score"
 _ENERGY_CONTRACTS_URL = (
     f"{BUSINESS_AGREEMENTS_BASE_URL}/business-agreements/{_BAN}/energy-contracts"
@@ -301,6 +305,87 @@ _WIRE_CASES: dict[str, tuple[_WireCase, ...]] = {
                 f"{_BAN}/energy-insights/peaks"
             ),
             expected_params={"year": "2024", "month": "10", "day": "4"},
+            expected_user_agent=USER_AGENT_NATIVE,
+        ),
+    ),
+    "peaks_v2": (
+        _WireCase(
+            id="peaks_v2_default_flags",
+            fixture_name="peaks_v2_month_with_captar.json",
+            call=lambda c: c.async_get_peaks(_BAN, _EAN, date(2026, 12, 1), date(2027, 1, 1)),
+            request_method="GET",
+            url=_PEAKS_V2_URL,
+            expected_params={
+                "startDate": "2026-12-01",
+                "endDate": "2027-01-01",
+                "includeDailyPeaks": "true",
+                "includeCaptar": "false",
+            },
+            expected_user_agent=USER_AGENT_NATIVE,
+        ),
+        _WireCase(
+            id="peaks_v2_captar_without_daily_peaks",
+            fixture_name="peaks_v2_year.json",
+            call=lambda c: c.async_get_peaks(
+                _BAN,
+                _EAN,
+                date(2026, 1, 1),
+                date(2027, 1, 1),
+                include_daily_peaks=False,
+                include_captar=True,
+            ),
+            request_method="GET",
+            url=_PEAKS_V2_URL,
+            expected_params={
+                "startDate": "2026-01-01",
+                "endDate": "2027-01-01",
+                "includeDailyPeaks": "false",
+                "includeCaptar": "true",
+            },
+            expected_user_agent=USER_AGENT_NATIVE,
+        ),
+        _WireCase(
+            id="peaks_v2_empty_range",
+            fixture_name="peaks_v2_empty_range.json",
+            call=lambda c: c.async_get_peaks(_BAN, _EAN, date(2026, 12, 1), date(2026, 12, 1)),
+            request_method="GET",
+            url=_PEAKS_V2_URL,
+            expected_params={
+                "startDate": "2026-12-01",
+                "endDate": "2026-12-01",
+                "includeDailyPeaks": "true",
+                "includeCaptar": "false",
+            },
+            expected_user_agent=USER_AGENT_NATIVE,
+        ),
+        _WireCase(
+            id="peaks_v2_previous_peak_absent",
+            fixture_name="peaks_v2_previous_peak_absent.json",
+            call=lambda c: c.async_get_peaks(_BAN, _EAN, date(2026, 2, 1), date(2026, 3, 1)),
+            request_method="GET",
+            url=_PEAKS_V2_URL,
+            expected_params={
+                "startDate": "2026-02-01",
+                "endDate": "2026-03-01",
+                "includeDailyPeaks": "true",
+                "includeCaptar": "false",
+            },
+            expected_user_agent=USER_AGENT_NATIVE,
+        ),
+        _WireCase(
+            id="peaks_v2_bare_ean",
+            fixture_name="peaks_v2_month_with_captar.json",
+            call=lambda c: c.async_get_peaks(
+                _BAN, bare_ean(_EAN), date(2026, 12, 1), date(2027, 1, 1), include_captar=True
+            ),
+            request_method="GET",
+            url=_PEAKS_V2_URL,
+            expected_params={
+                "startDate": "2026-12-01",
+                "endDate": "2027-01-01",
+                "includeDailyPeaks": "true",
+                "includeCaptar": "true",
+            },
             expected_user_agent=USER_AGENT_NATIVE,
         ),
     ),
@@ -1503,6 +1588,59 @@ def test_peaks_args_accept_day_bounds_and_strip_ban() -> None:
     assert PeaksArgs(ban="000 000 000 001", year=2026, month=10, day=1).ban == _BAN
     assert PeaksArgs(ban=_BAN, year=2026, month=10, day=31).day == 31
     assert PeaksArgs(ban=_BAN, year=2026, month=10).day is None
+
+
+def test_peaks_range_args_reject_reversed_range() -> None:
+    """A start after the end raises, matching every other range endpoint."""
+    with pytest.raises(ValueError, match="start_date 2026-12-02 is after end_date 2026-12-01"):
+        PeaksRangeArgs(
+            ean=_EAN,
+            ban=_BAN,
+            start_date=date(2026, 12, 2),
+            end_date=date(2026, 12, 1),
+            include_daily_peaks=True,
+            include_captar=False,
+        )
+
+
+def test_peaks_range_args_accept_empty_range_and_clean_identifiers() -> None:
+    """start == end constructs, the BAN loses its spaces and a bare EAN gains its suffix."""
+    args = PeaksRangeArgs(
+        ean="541448860000000001",
+        ban="000 000 000 001",
+        start_date=date(2026, 12, 1),
+        end_date=date(2026, 12, 1),
+        include_daily_peaks=False,
+        include_captar=True,
+    )
+    assert args.ban == _BAN
+    assert args.ean == _EAN
+    assert args.start_date == date(2026, 12, 1)
+    assert args.end_date == date(2026, 12, 1)
+    assert args.include_daily_peaks is False
+    assert args.include_captar is True
+
+
+def test_peaks_range_args_reject_malformed_ean_and_ban() -> None:
+    """The inherited EAN validation and the BAN digit check both run."""
+    with pytest.raises(ValueError, match="EAN must be digits"):
+        PeaksRangeArgs(
+            ean="not-an-ean",
+            ban=_BAN,
+            start_date=date(2026, 12, 1),
+            end_date=date(2026, 12, 2),
+            include_daily_peaks=True,
+            include_captar=False,
+        )
+    with pytest.raises(ValueError, match="business agreement number must be digits"):
+        PeaksRangeArgs(
+            ean=_EAN,
+            ban="12a",
+            start_date=date(2026, 12, 1),
+            end_date=date(2026, 12, 2),
+            include_daily_peaks=True,
+            include_captar=False,
+        )
 
 
 def test_constructor_arguments_after_session_are_keyword_only() -> None:

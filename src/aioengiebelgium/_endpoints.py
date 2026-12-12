@@ -68,6 +68,7 @@ from .models import (
     MeterReadsResponse,
     MonthlyBilledBudget,
     MonthlyPeaks,
+    PeaksResponse,
     PricesResponse,
     RewardBalanceDetails,
     RewardsPayoutsResponse,
@@ -106,6 +107,7 @@ from .parsers import (
     parse_meter_reads,
     parse_monthly_billed_budget,
     parse_monthly_peaks,
+    parse_peaks,
     parse_prices,
     parse_reward_balance,
     parse_reward_payouts,
@@ -389,6 +391,22 @@ def _peaks_params(args: PeaksArgs) -> dict[str, str]:
 
 
 @dataclass(frozen=True, slots=True)
+class PeaksRangeArgs(EanArgs):
+    """Args for the v2 peaks range endpoint: BAN, EAN and a half-open date range."""
+
+    ban: str
+    start_date: date
+    end_date: date
+    include_daily_peaks: bool
+    include_captar: bool
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        object.__setattr__(self, "ban", _clean_ban(self.ban))
+        _validate_date_range(self.start_date, self.end_date)
+
+
+@dataclass(frozen=True, slots=True)
 class ContractsArgs:
     ban: str
     include_inactive: bool
@@ -596,6 +614,21 @@ MONTHLY_PEAKS: Endpoint[PeaksArgs, MonthlyPeaks] = Endpoint(
     ),
     params=_peaks_params,
     parse=lambda raw, _a: parse_monthly_peaks(raw),
+)
+
+PEAKS_V2: Endpoint[PeaksRangeArgs, PeaksResponse] = Endpoint(
+    name="peaks_v2",
+    method="GET",
+    url=lambda a: (
+        f"{ENERGY_INSIGHTS_V2_BASE_URL}/business-agreements/{a.ban}/service-points/{a.ean}/peaks"
+    ),
+    params=lambda a: {
+        "startDate": a.start_date.isoformat(),
+        "endDate": a.end_date.isoformat(),
+        "includeDailyPeaks": "true" if a.include_daily_peaks else "false",
+        "includeCaptar": "true" if a.include_captar else "false",
+    },
+    parse=lambda raw, _a: parse_peaks(raw),
 )
 
 HAPPY_HOUR_EVENT: Endpoint[BanArgs, HappyHourEvent] = Endpoint(
@@ -928,6 +961,7 @@ CATALOG: tuple[Endpoint[Any, Any], ...] = (
     SERVICE_POINT,
     CUSTOMER_ACCOUNT_RELATIONS,
     MONTHLY_PEAKS,
+    PEAKS_V2,
     HAPPY_HOUR_EVENT,
     HAPPY_HOUR_MONTH_REPORT,
     USAGE_DETAILS,

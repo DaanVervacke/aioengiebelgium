@@ -32,6 +32,7 @@ from .models import (
     BusinessAgreement,
     BusinessAgreementAddresses,
     BusinessAgreementDetail,
+    Captar,
     ChargeSettingValue,
     ChargingSession,
     ChargingSessionChargeSettings,
@@ -98,6 +99,8 @@ from .models import (
     MonthReportHistoryEntry,
     PaymentSlice,
     Peak,
+    PeaksMonthItem,
+    PeaksResponse,
     PricePeriod,
     PriceSlot,
     PricesResponse,
@@ -115,6 +118,7 @@ from .models import (
     SolarSurplusDay,
     SolarSurplusForecasts,
     SolarSurplusSlot,
+    TimedPeak,
     TouCombinedDirectionSchedule,
     TouCombinedSchedule,
     TouCombinedSlot,
@@ -489,6 +493,49 @@ def parse_monthly_peaks(data: dict[str, Any]) -> MonthlyPeaks:
         skipped_entries=skipped,
         previous_peak_of_the_month=_parse_optional_peak(data.get("previousPeakOfTheMonth")),
     )
+
+
+def _parse_timed_peak(data: dict[str, Any]) -> TimedPeak | None:
+    time_ = _as_aware_datetime(data.get("time"))
+    if time_ is None:
+        return None
+    return TimedPeak(
+        time=time_,
+        peak_kw=_as_float_or_none(data.get("peakKW")),
+        peak_kwh=_as_float_or_none(data.get("peakKWh")),
+    )
+
+
+def _parse_optional_timed_peak(data: Any) -> TimedPeak | None:
+    return _parse_timed_peak(data) if isinstance(data, dict) else None
+
+
+def _parse_captar(data: Any) -> Captar | None:
+    if not isinstance(data, dict):
+        return None
+    return Captar(
+        peak_kw=_as_float_or_none(data.get("peak")),
+        average_captar_peak_period=_as_int_or_none(data.get("averageCaptarPeakPeriod")),
+    )
+
+
+def _parse_peaks_month_item(data: dict[str, Any]) -> PeaksMonthItem:
+    return PeaksMonthItem(
+        year=_as_int_or_none(data.get("year")),
+        month=_as_int_or_none(data.get("month")),
+        daily_peaks=tuple(_parse_items(data.get("dailyPeaks"), _parse_timed_peak, "daily peak")),
+        peak_of_the_month=_parse_optional_timed_peak(data.get("peakOfTheMonth")),
+        previous_peak_of_the_month=_parse_optional_timed_peak(data.get("previousPeakOfTheMonth")),
+        captar=_parse_captar(data.get("captar")),
+    )
+
+
+def parse_peaks(data: dict[str, Any]) -> PeaksResponse:
+    with _tally_nested_skips() as nested:
+        items, skipped = _parse_items_counted(
+            data.get("items"), _parse_peaks_month_item, "peaks month item"
+        )
+    return PeaksResponse(items=tuple(items), skipped_entries=skipped + nested.count)
 
 
 def _parse_financial_transaction(tx: dict[str, Any]) -> FinancialTransaction:

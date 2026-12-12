@@ -41,6 +41,7 @@ from ._endpoints import (
     METER_READS,
     MONTHLY_BILLED_BUDGET,
     MONTHLY_PEAKS,
+    PEAKS_V2,
     PRICES,
     REWARD_BALANCE,
     REWARD_PAYOUTS,
@@ -70,6 +71,7 @@ from ._endpoints import (
     MonthArgs,
     NoArgs,
     PeaksArgs,
+    PeaksRangeArgs,
     SolarArgs,
     UpdateSessionChargeSettingsArgs,
     UsageArgs,
@@ -120,6 +122,7 @@ from .models import (
     MeterReadsResponse,
     MonthlyBilledBudget,
     MonthlyPeaks,
+    PeaksResponse,
     PricesResponse,
     RewardBalanceDetails,
     RewardsPayoutsResponse,
@@ -289,6 +292,37 @@ class EngieBeClient:
         """Fetch capacity tariff peaks for a month, with daily peaks limited to ``day`` if given."""
         args = PeaksArgs(ban=business_agreement_number, year=year, month=month, day=day)
         return await self._call(MONTHLY_PEAKS, args)
+
+    async def async_get_peaks(
+        self,
+        business_agreement_number: str,
+        ean: str,
+        start_date: date,
+        end_date: date,
+        *,
+        include_daily_peaks: bool = True,
+        include_captar: bool = False,
+    ) -> PeaksResponse:
+        """Fetch capacity tariff peaks over a date range.
+
+        ``end_date`` is exclusive: the half-open range [start_date, end_date).
+        One ``PeaksMonthItem`` per calendar month intersecting the range. Daily
+        peaks are limited to the range, while ``peak_of_the_month``,
+        ``previous_peak_of_the_month`` and ``captar`` always cover the whole
+        month. ``captar`` is only sent when ``include_captar`` is True. The
+        server omits it before the capacity-tariff period and in its first
+        month, and has omitted it sporadically on other months too, so treat
+        ``None`` as no data.
+        """
+        args = PeaksRangeArgs(
+            ban=business_agreement_number,
+            ean=ean,
+            start_date=start_date,
+            end_date=end_date,
+            include_daily_peaks=include_daily_peaks,
+            include_captar=include_captar,
+        )
+        return await self._call(PEAKS_V2, args)
 
     async def async_get_happy_hour_event(
         self,

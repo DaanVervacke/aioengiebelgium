@@ -365,6 +365,62 @@ class MonthlyPeaks:
 
 
 @dataclass(frozen=True, slots=True)
+class TimedPeak:
+    """A single capacity tariff peak measurement at one point in time.
+
+    ``time`` is the start of the 15-minute peak slot. The slot length is
+    implied by the capacity tariff and is not part of the wire payload.
+    """
+
+    time: datetime
+    peak_kw: float | None = None
+    peak_kwh: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Captar:
+    """Running capacity-tariff average of one month.
+
+    ``peak_kw`` is the average of the monthly peak power over the current
+    capacity-tariff period, which is the value the capacity tariff is
+    billed on. ``average_captar_peak_period`` counts the months elapsed
+    in that period. The server omits it before the period and in its
+    first month and has omitted it sporadically on other months too.
+    Treat ``None`` as no data, never as a period boundary.
+    """
+
+    peak_kw: float | None = None
+    average_captar_peak_period: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PeaksMonthItem:
+    """Peaks of one calendar month within a requested range."""
+
+    year: int | None = None
+    month: int | None = None
+    daily_peaks: tuple[TimedPeak, ...] = ()
+    peak_of_the_month: TimedPeak | None = None
+    previous_peak_of_the_month: TimedPeak | None = None
+    captar: Captar | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PeaksResponse:
+    """Response from the peaks endpoint: one item per month in the range."""
+
+    items: tuple[PeaksMonthItem, ...] = ()
+    skipped_entries: int = 0
+
+    def item_for(self, year: int, month: int) -> PeaksMonthItem | None:
+        """Return the item for that calendar month, or None."""
+        return next(
+            (i for i in self.items if i.year == year and i.month == month),
+            None,
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class FinancialTransaction:
     """A single financial transaction."""
 
