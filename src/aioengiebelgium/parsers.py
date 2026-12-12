@@ -1398,7 +1398,8 @@ def _parse_meter_read(item: dict[str, Any]) -> MeterRead | None:
 def parse_meter_reads(data: dict[str, Any]) -> MeterReadsResponse:
     with _tally_nested_skips() as nested:
         items, skipped = _parse_items_counted(data.get("items"), _parse_meter_read, "meter read")
-    return MeterReadsResponse(items=tuple(items), skipped_entries=skipped + nested.count)
+    ordered = sorted(items, key=lambda m: (m.read_date, m.ean, m.origin or "", m.division or ""))
+    return MeterReadsResponse(items=tuple(ordered), skipped_entries=skipped + nested.count)
 
 
 def _parse_payment_slice(raw: dict[str, Any]) -> PaymentSlice | None:
