@@ -69,8 +69,9 @@ and `chore:` subjects.
 
 Release Drafter owns the release notes and the next version. On every push to
 main it rebuilds the draft release from the merged pull request labels and
-resolves the version from them: the `breaking-change` label resolves a minor
-bump, every other label resolves a patch, matching the 0.x policy. Nobody writes
+resolves the version from them: the `breaking-change` and `new-feature`
+labels resolve a minor bump, every other label resolves a patch, matching
+the 0.x policy. Nobody writes
 release notes, and nobody creates a release or a tag; the draft is published
 as is.
 
