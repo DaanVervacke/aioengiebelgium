@@ -1,0 +1,634 @@
+"""Pure predicates and membership-edge transitions for cost, happy-hour and solar-surplus rules."""
+
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+from math import fsum
+from typing import Literal
+
+from .const import SolarSurplusLevel
+from .exceptions import EngieBeInvalidArgumentsError
+from .models import (
+    ActiveTouPrice,
+    EpexPayload,
+    EpexSlot,
+    HappyHourEvent,
+    HappyHourWindow,
+    SolarSurplusForecasts,
+    SolarSurplusSlot,
+    _require_aware,
+)
+
+_SOLAR_LEVEL_ORDER: tuple[SolarSurplusLevel, ...] = (
+    SolarSurplusLevel.NO_DATA,
+    SolarSurplusLevel.NO_SURPLUS,
+    SolarSurplusLevel.MINIMAL_SURPLUS,
+    SolarSurplusLevel.LOW_SURPLUS,
+    SolarSurplusLevel.HIGH_SURPLUS,
+)
+
+
+class HappyHourTransitionKind(StrEnum):
+    """Kinds of happy-hour state changes."""
+
+    STARTED = "happy_hour_started"
+    ENDED = "happy_hour_ended"
+
+
+@dataclass(frozen=True, slots=True)
+class HappyHourTransition:
+    """A happy-hour state change between two fetches, carrying the window that started or ended."""
+
+    kind: HappyHourTransitionKind
+    window: HappyHourWindow
+
+
+class EpexTransitionKind(StrEnum):
+    """Kinds of EPEX market-price changes."""
+
+    PRICE_CROSSED_BELOW = "epex_price_crossed_below"
+    PRICE_CROSSED_ABOVE = "epex_price_crossed_above"
+    SLOT_CHANGED = "epex_slot_changed"
+    CHEAPEST_BLOCK_STARTED = "epex_cheapest_block_started"
+    CHEAPEST_BLOCK_ENDED = "epex_cheapest_block_ended"
+    DEAREST_BLOCK_STARTED = "epex_dearest_block_started"
+    DEAREST_BLOCK_ENDED = "epex_dearest_block_ended"
+
+
+@dataclass(frozen=True, slots=True)
+class EpexBlock:
+    """A run of time-adjacent payload slots with the lowest or highest average price."""
+
+    start: datetime
+    end: datetime
+    slots: tuple[EpexSlot, ...]
+    average_value_eur_per_kwh: float
+
+
+@dataclass(frozen=True, slots=True)
+class EpexTransition:
+    """An EPEX price state change between two fetches, with covering slots and rule context."""
+
+    kind: EpexTransitionKind
+    slot: EpexSlot | None = None
+    """The covering slot after the change."""
+    previous_slot: EpexSlot | None = None
+    """The covering slot before the change."""
+    threshold_eur_per_kwh: float | None = None
+    """The crossing threshold, set on threshold transitions."""
+    block: EpexBlock | None = None
+    """The block entered or left, set on block transitions."""
+
+
+class SupplierPriceTransitionKind(StrEnum):
+    """Kinds of supplier time-of-use price changes."""
+
+    PRICE_CHANGED = "supplier_price_changed"
+    PRICE_CROSSED_BELOW = "supplier_price_crossed_below"
+    PRICE_CROSSED_ABOVE = "supplier_price_crossed_above"
+
+
+@dataclass(frozen=True, slots=True)
+class SupplierPriceTransition:
+    """A supplier price change between two fetches, carrying both active prices."""
+
+    kind: SupplierPriceTransitionKind
+    active: ActiveTouPrice
+    """The active price after the change."""
+    previous: ActiveTouPrice | None = None
+    """The active price before the change."""
+    threshold_eur_per_kwh: float | None = None
+    """The crossing threshold, set on threshold transitions."""
+
+
+class SolarSurplusTransitionKind(StrEnum):
+    """Kinds of solar-surplus forecast changes."""
+
+    LEVEL_ROSE = "solar_surplus_level_rose"
+    LEVEL_FELL = "solar_surplus_level_fell"
+    VALUE_CROSSED_ABOVE = "solar_surplus_crossed_above"
+    VALUE_CROSSED_BELOW = "solar_surplus_crossed_below"
+    WINDOW_STARTED = "solar_surplus_window_started"
+    WINDOW_ENDED = "solar_surplus_window_ended"
+
+
+@dataclass(frozen=True, slots=True)
+class SolarSurplusTransition:
+    """A solar-surplus state change between two fetches, with covering slots and criteria."""
+
+    kind: SolarSurplusTransitionKind
+    slot: SolarSurplusSlot | None = None
+    """The covering slot after the change."""
+    previous_slot: SolarSurplusSlot | None = None
+    """The covering slot before the change."""
+    level: SolarSurplusLevel | None = None
+    """The crossing or window criterion level."""
+    value_kwh: float | None = None
+    """The crossing or window criterion value."""
+
+
+def _require_positive(value: float, name: str) -> None:
+    if value <= 0:
+        msg = f"{name} must be positive"
+        raise EngieBeInvalidArgumentsError(msg)
+
+
+def _require_block_slots(block_slots: int) -> None:
+    if block_slots < 1:
+        msg = "block_slots must be at least 1"
+        raise EngieBeInvalidArgumentsError(msg)
+
+
+def _require_direction(direction: str, allowed: tuple[str, ...]) -> None:
+    if direction not in allowed:
+        msg = f"direction must be one of {', '.join(allowed)}"
+        raise EngieBeInvalidArgumentsError(msg)
+
+
+def _require_known_level(level: SolarSurplusLevel) -> None:
+    """Raise for a criterion level that is unknown instead of a rung."""
+    if level == SolarSurplusLevel.NO_DATA:
+        msg = "level must not be no_data"
+        raise EngieBeInvalidArgumentsError(msg)
+
+
+def _level_rank(level: str | None) -> int | None:
+    """Return the rank of a slot level, with unknown levels as ``None``."""
+    if level is None or level == SolarSurplusLevel.NO_DATA:
+        return None
+    for rank, known in enumerate(_SOLAR_LEVEL_ORDER):
+        if known == level:
+            return rank
+    return None
+
+
+def _crossed(
+    direction: Literal["below", "above"],
+    previous_value: float,
+    current_value: float,
+    threshold: float,
+) -> bool:
+    """Return whether the value crossed the threshold, keeping equality on the old side."""
+    if direction == "below":
+        return previous_value >= threshold and current_value < threshold
+    return previous_value <= threshold and current_value > threshold
+
+
+def epex_price_below(
+    payload: EpexPayload,
+    *,
+    threshold_eur_per_kwh: float,
+    now: datetime,
+) -> bool:
+    """Return whether the covering EPEX slot's market price is below the threshold."""
+    _require_aware(now)
+    slot = payload.slot_covering(now)
+    return slot is not None and slot.value_eur_per_kwh < threshold_eur_per_kwh
+
+
+def epex_price_above(
+    payload: EpexPayload,
+    *,
+    threshold_eur_per_kwh: float,
+    now: datetime,
+) -> bool:
+    """Return whether the covering EPEX slot's market price is strictly above the threshold."""
+    _require_aware(now)
+    slot = payload.slot_covering(now)
+    return slot is not None and slot.value_eur_per_kwh > threshold_eur_per_kwh
+
+
+def _average_value(run: tuple[EpexSlot, ...]) -> float:
+    return fsum(slot.value_eur_per_kwh for slot in run) / len(run)
+
+
+def epex_block(
+    payload: EpexPayload,
+    *,
+    block_slots: int,
+    dearest: bool = False,
+) -> EpexBlock | None:
+    """Return the cheapest (or dearest) contiguous run of ``block_slots`` payload slots."""
+    _require_block_slots(block_slots)
+    slots = payload.slots
+    if len(slots) < block_slots:
+        return None
+    runs = [
+        slots[i : i + block_slots]
+        for i in range(len(slots) - block_slots + 1)
+        if all(slots[i + k - 1].end == slots[i + k].start for k in range(1, block_slots))
+    ]
+    if not runs:
+        return None
+    best = max(runs, key=_average_value) if dearest else min(runs, key=_average_value)
+    return EpexBlock(
+        start=best[0].start,
+        end=best[-1].end,
+        slots=tuple(best),
+        average_value_eur_per_kwh=_average_value(best),
+    )
+
+
+def epex_in_block(
+    payload: EpexPayload,
+    *,
+    block_slots: int,
+    now: datetime,
+    dearest: bool = False,
+) -> bool:
+    """Return whether ``now`` falls inside the computed cheapest or dearest block."""
+    _require_aware(now)
+    block = epex_block(payload, block_slots=block_slots, dearest=dearest)
+    return block is not None and block.start <= now < block.end
+
+
+def supplier_price_below(
+    active: ActiveTouPrice,
+    *,
+    threshold_eur_per_kwh: float,
+) -> bool:
+    """Return whether the active supplier's VAT-inclusive price is below the threshold."""
+    return active.price_value is not None and active.price_value < threshold_eur_per_kwh
+
+
+def supplier_price_above(
+    active: ActiveTouPrice,
+    *,
+    threshold_eur_per_kwh: float,
+) -> bool:
+    """Return whether the active supplier's VAT-inclusive price is strictly above it."""
+    return active.price_value is not None and active.price_value > threshold_eur_per_kwh
+
+
+def solar_surplus_available(
+    forecasts: SolarSurplusForecasts,
+    *,
+    now: datetime,
+) -> bool:
+    """Return whether the covering slot has a surplus level or a positive forecast value."""
+    _require_aware(now)
+    slot = forecasts.slot_covering(now)
+    if slot is None:
+        return False
+    if slot.value is not None and slot.value > 0:
+        return True
+    rank = _level_rank(slot.level)
+    return rank is not None and rank >= _SOLAR_LEVEL_ORDER.index(SolarSurplusLevel.MINIMAL_SURPLUS)
+
+
+def solar_surplus_level_at_least(
+    forecasts: SolarSurplusForecasts,
+    *,
+    level: SolarSurplusLevel,
+    now: datetime,
+) -> bool:
+    """Return whether the covering slot's level orders at or above ``level``."""
+    _require_aware(now)
+    _require_known_level(level)
+    slot = forecasts.slot_covering(now)
+    if slot is None:
+        return False
+    rank = _level_rank(slot.level)
+    return rank is not None and rank >= _SOLAR_LEVEL_ORDER.index(level)
+
+
+def solar_surplus_value_at_least(
+    forecasts: SolarSurplusForecasts,
+    *,
+    value_kwh: float,
+    now: datetime,
+) -> bool:
+    """Return whether the covering slot's forecast value is at least ``value_kwh``."""
+    _require_aware(now)
+    _require_positive(value_kwh, name="value_kwh")
+    slot = forecasts.slot_covering(now)
+    return slot is not None and slot.value is not None and slot.value >= value_kwh
+
+
+def happy_hour_transitions(
+    previous: HappyHourEvent | None,
+    current: HappyHourEvent,
+    now: datetime,
+) -> tuple[HappyHourTransition, ...]:
+    """Return the happy-hour membership changes between two fetches at ``now``."""
+    _require_aware(now)
+    if previous is None:
+        return ()
+    previous_window = previous.current_window(now)
+    current_window = current.current_window(now)
+    if current_window is not None and previous_window is None:
+        return (HappyHourTransition(HappyHourTransitionKind.STARTED, current_window),)
+    if previous_window is not None and current_window is None:
+        return (HappyHourTransition(HappyHourTransitionKind.ENDED, previous_window),)
+    return ()
+
+
+def epex_threshold_transitions(
+    previous: EpexPayload | None,
+    current: EpexPayload,
+    now: datetime,
+    *,
+    threshold_eur_per_kwh: float,
+    direction: Literal["below", "above"],
+) -> tuple[EpexTransition, ...]:
+    """Return the threshold crossings of the EPEX slot covering ``now``."""
+    _require_aware(now)
+    _require_direction(direction, ("below", "above"))
+    if previous is None:
+        return ()
+    previous_slot = previous.slot_covering(now)
+    current_slot = current.slot_covering(now)
+    if previous_slot is None or current_slot is None:
+        return ()
+    if not _crossed(
+        direction,
+        previous_slot.value_eur_per_kwh,
+        current_slot.value_eur_per_kwh,
+        threshold_eur_per_kwh,
+    ):
+        return ()
+    kind = (
+        EpexTransitionKind.PRICE_CROSSED_BELOW
+        if direction == "below"
+        else EpexTransitionKind.PRICE_CROSSED_ABOVE
+    )
+    return (
+        EpexTransition(
+            kind=kind,
+            slot=current_slot,
+            previous_slot=previous_slot,
+            threshold_eur_per_kwh=threshold_eur_per_kwh,
+        ),
+    )
+
+
+def epex_slot_transitions(
+    previous: EpexPayload | None,
+    current: EpexPayload,
+    now: datetime,
+) -> tuple[EpexTransition, ...]:
+    """Return the change of the EPEX slot covering ``now``."""
+    _require_aware(now)
+    if previous is None:
+        return ()
+    previous_slot = previous.slot_covering(now)
+    current_slot = current.slot_covering(now)
+    if previous_slot is None or current_slot is None:
+        return ()
+    if (
+        previous_slot.start == current_slot.start
+        and previous_slot.value_eur_per_kwh == current_slot.value_eur_per_kwh
+    ):
+        return ()
+    return (
+        EpexTransition(
+            kind=EpexTransitionKind.SLOT_CHANGED,
+            slot=current_slot,
+            previous_slot=previous_slot,
+        ),
+    )
+
+
+def _block_transition_kind(*, dearest: bool, started: bool) -> EpexTransitionKind:
+    if dearest:
+        return (
+            EpexTransitionKind.DEAREST_BLOCK_STARTED
+            if started
+            else EpexTransitionKind.DEAREST_BLOCK_ENDED
+        )
+    return (
+        EpexTransitionKind.CHEAPEST_BLOCK_STARTED
+        if started
+        else EpexTransitionKind.CHEAPEST_BLOCK_ENDED
+    )
+
+
+def epex_block_transitions(
+    previous: EpexPayload | None,
+    current: EpexPayload,
+    now: datetime,
+    *,
+    block_slots: int,
+    dearest: bool = False,
+) -> tuple[EpexTransition, ...]:
+    """Return the membership edges of the cheapest or dearest block around ``now``."""
+    _require_aware(now)
+    _require_block_slots(block_slots)
+    if previous is None:
+        return ()
+    previous_block = epex_block(previous, block_slots=block_slots, dearest=dearest)
+    current_block = epex_block(current, block_slots=block_slots, dearest=dearest)
+    if previous_block is None or current_block is None:
+        return ()
+    was_in = previous_block.start <= now < previous_block.end
+    is_in = current_block.start <= now < current_block.end
+    if is_in == was_in:
+        return ()
+    return (
+        EpexTransition(
+            kind=_block_transition_kind(dearest=dearest, started=is_in),
+            slot=current.slot_covering(now),
+            previous_slot=previous.slot_covering(now),
+            block=current_block if is_in else previous_block,
+        ),
+    )
+
+
+def supplier_price_transitions(
+    previous: ActiveTouPrice | None,
+    current: ActiveTouPrice,
+    now: datetime,
+) -> tuple[SupplierPriceTransition, ...]:
+    """Return the supplier time-of-use price changes between two fetches."""
+    _require_aware(now)
+    if previous is None:
+        return ()
+    if previous.slot_code != current.slot_code:
+        return (
+            SupplierPriceTransition(SupplierPriceTransitionKind.PRICE_CHANGED, current, previous),
+        )
+    if previous.price_value is None or current.price_value is None:
+        return ()
+    if previous.price_value == current.price_value:
+        return ()
+    return (SupplierPriceTransition(SupplierPriceTransitionKind.PRICE_CHANGED, current, previous),)
+
+
+def supplier_price_threshold_transitions(
+    previous: ActiveTouPrice | None,
+    current: ActiveTouPrice,
+    now: datetime,
+    *,
+    threshold_eur_per_kwh: float,
+    direction: Literal["below", "above"],
+) -> tuple[SupplierPriceTransition, ...]:
+    """Return the threshold crossings of the active supplier price."""
+    _require_aware(now)
+    _require_direction(direction, ("below", "above"))
+    if previous is None:
+        return ()
+    if previous.price_value is None or current.price_value is None:
+        return ()
+    if not _crossed(direction, previous.price_value, current.price_value, threshold_eur_per_kwh):
+        return ()
+    kind = (
+        SupplierPriceTransitionKind.PRICE_CROSSED_BELOW
+        if direction == "below"
+        else SupplierPriceTransitionKind.PRICE_CROSSED_ABOVE
+    )
+    return (
+        SupplierPriceTransition(
+            kind=kind,
+            active=current,
+            previous=previous,
+            threshold_eur_per_kwh=threshold_eur_per_kwh,
+        ),
+    )
+
+
+def solar_surplus_level_transitions(
+    previous: SolarSurplusForecasts | None,
+    current: SolarSurplusForecasts,
+    now: datetime,
+    *,
+    level: SolarSurplusLevel,
+    direction: Literal["rose", "fell"],
+) -> tuple[SolarSurplusTransition, ...]:
+    """Return the level crossings of the solar-surplus slot covering ``now``."""
+    _require_aware(now)
+    _require_known_level(level)
+    _require_direction(direction, ("rose", "fell"))
+    if previous is None:
+        return ()
+    previous_slot = previous.slot_covering(now)
+    current_slot = current.slot_covering(now)
+    if previous_slot is None or current_slot is None:
+        return ()
+    previous_rank = _level_rank(previous_slot.level)
+    current_rank = _level_rank(current_slot.level)
+    if previous_rank is None or current_rank is None:
+        return ()
+    required = _SOLAR_LEVEL_ORDER.index(level)
+    if direction == "rose":
+        if previous_rank < required <= current_rank:
+            return (
+                SolarSurplusTransition(
+                    SolarSurplusTransitionKind.LEVEL_ROSE,
+                    slot=current_slot,
+                    previous_slot=previous_slot,
+                    level=level,
+                ),
+            )
+    elif current_rank < required <= previous_rank:
+        return (
+            SolarSurplusTransition(
+                SolarSurplusTransitionKind.LEVEL_FELL,
+                slot=current_slot,
+                previous_slot=previous_slot,
+                level=level,
+            ),
+        )
+    return ()
+
+
+def solar_surplus_value_transitions(
+    previous: SolarSurplusForecasts | None,
+    current: SolarSurplusForecasts,
+    now: datetime,
+    *,
+    value_kwh: float,
+    direction: Literal["above", "below"],
+) -> tuple[SolarSurplusTransition, ...]:
+    """Return the value crossings of the solar-surplus slot covering ``now``."""
+    _require_aware(now)
+    _require_positive(value_kwh, name="value_kwh")
+    _require_direction(direction, ("above", "below"))
+    if previous is None:
+        return ()
+    previous_slot = previous.slot_covering(now)
+    current_slot = current.slot_covering(now)
+    if previous_slot is None or current_slot is None:
+        return ()
+    if previous_slot.value is None or current_slot.value is None:
+        return ()
+    if not _crossed(direction, previous_slot.value, current_slot.value, value_kwh):
+        return ()
+    kind = (
+        SolarSurplusTransitionKind.VALUE_CROSSED_ABOVE
+        if direction == "above"
+        else SolarSurplusTransitionKind.VALUE_CROSSED_BELOW
+    )
+    return (
+        SolarSurplusTransition(
+            kind=kind,
+            slot=current_slot,
+            previous_slot=previous_slot,
+            value_kwh=value_kwh,
+        ),
+    )
+
+
+def _criterion_state(
+    slot: SolarSurplusSlot,
+    *,
+    level: SolarSurplusLevel | None,
+    value_kwh: float | None,
+) -> bool | None:
+    """Return the criterion outcome for a slot, with unknown dimensions as ``None``."""
+    if level is not None:
+        rank = _level_rank(slot.level)
+        if rank is None:
+            return None
+        if rank < _SOLAR_LEVEL_ORDER.index(level):
+            return False
+    if value_kwh is not None:
+        if slot.value is None:
+            return None
+        if slot.value < value_kwh:
+            return False
+    return True
+
+
+def solar_surplus_window_transitions(
+    previous: SolarSurplusForecasts | None,
+    current: SolarSurplusForecasts,
+    now: datetime,
+    *,
+    level: SolarSurplusLevel | None = None,
+    value_kwh: float | None = None,
+) -> tuple[SolarSurplusTransition, ...]:
+    """Return the membership edges of the surplus window covering ``now``."""
+    _require_aware(now)
+    if level is None and value_kwh is None:
+        msg = "a level or value_kwh criterion is required"
+        raise EngieBeInvalidArgumentsError(msg)
+    if level is not None:
+        _require_known_level(level)
+    if value_kwh is not None:
+        _require_positive(value_kwh, name="value_kwh")
+    if previous is None:
+        return ()
+    previous_slot = previous.slot_covering(now)
+    current_slot = current.slot_covering(now)
+    if previous_slot is None or current_slot is None:
+        return ()
+    was_in = _criterion_state(previous_slot, level=level, value_kwh=value_kwh)
+    is_in = _criterion_state(current_slot, level=level, value_kwh=value_kwh)
+    if was_in is None or is_in is None:
+        return ()
+    if is_in == was_in:
+        return ()
+    kind = (
+        SolarSurplusTransitionKind.WINDOW_STARTED
+        if is_in
+        else SolarSurplusTransitionKind.WINDOW_ENDED
+    )
+    return (
+        SolarSurplusTransition(
+            kind=kind,
+            slot=current_slot,
+            previous_slot=previous_slot,
+            level=level,
+            value_kwh=value_kwh,
+        ),
+    )

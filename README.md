@@ -128,6 +128,20 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
+## Rule evaluation
+
+The library carries the rule semantics of purpose-specific triggers and
+conditions, so a consumer such as the `engie_be` Home Assistant integration
+only wires the typed results into Home Assistant. The pure functions live in
+the [Rule evaluation](https://aioengiebelgium.readthedocs.io/en/latest/api.html)
+section of the API reference: predicates answer whether a cost, happy-hour
+or solar-surplus rule holds for a fetch right now, and transition functions
+report what changed between two fetches.
+
+Store the previous successful fetch and pass it as `previous`. A `None`
+baseline never fires, and a failed or partial fetch is your signal to keep
+the previous baseline instead of comparing against a gap.
+
 ## API reference
 
 ### Constructor

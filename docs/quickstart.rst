@@ -76,8 +76,10 @@ Where to go next
   contract.
 - :doc:`epex` covers the day-ahead endpoint, which now needs a logged-in
   client.
-- :doc:`api` lists the constructor, every getter, and the exception
-  taxonomy.
+- :doc:`api` lists the constructor, every getter, the exception taxonomy,
+  and the rule-evaluation surface: pure predicates and transition
+  functions for cost, happy-hour and solar-surplus triggers and
+  conditions.
 
 Development
 -----------
