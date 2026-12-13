@@ -103,9 +103,7 @@ def _harvest_hidden_inputs(body: str, *, form_marker: str = _PRIMARY_FORM) -> di
 
 
 def _state_from_body(body: str) -> str | None:
-    """Extract state: the primary form's hidden ``state`` input, else ``?state=``
-    within that form's scope. A formless Auth0 redirect body carries the state
-    in its redirect link only."""
+    """Extract state from the primary form's hidden input, or the redirect link's ``?state=``."""
     scope = _form_scope(body)
     if scope is None:
         for href_match in _ANCHOR_HREF_RE.finditer(body):
@@ -156,11 +154,7 @@ async def _form_post(
     *,
     timeout: float = DEFAULT_TIMEOUT,  # noqa: ASYNC109
 ) -> tuple[str, Mapping[str, str], int]:
-    """POST one browser form without raising on error status.
-
-    The login flow reads the page content and the status to decide what
-    happened, so error statuses do not raise here.
-    """
+    """POST one browser form without raising on error status: the caller reads the page."""
     async with request(
         session,
         method="POST",
@@ -192,8 +186,7 @@ async def _resume_authorization(
 
 
 class AuthFlow:
-    """An in-progress login: the credentials phase is done and the MFA
-    challenge awaits the code."""
+    """An in-progress login: the credentials phase is done and the MFA challenge awaits the code."""
 
     def __init__(
         self,
@@ -231,13 +224,7 @@ class AuthFlow:
         await self.async_abort()
 
     async def async_submit_mfa(self, code: str) -> tuple[str, str]:
-        """Submit the MFA code and finish the login.
-
-        A submit after the flow finished raises EngieBeAuthenticationError.
-        A wrong code raises EngieBeMfaError and leaves the flow open for a
-        corrected retry. A page the flow cannot follow raises
-        EngieBeAuthFlowError.
-        """
+        """Submit the MFA code and finish the login, raising EngieBeMfaError on a wrong code."""
         if self._finished:
             msg = "The login flow already finished"
             raise EngieBeAuthenticationError(msg)
@@ -262,8 +249,7 @@ class AuthFlow:
         await self._owned.close_if_owned()
 
     async def _run_code_phase(self, mfa_code: str) -> tuple[str, str]:
-        """Submit the code, follow the resume redirect and trade the
-        authorization code for tokens."""
+        """Submit the code, follow the resume redirect and trade the code for tokens."""
         body, mfa_headers, mfa_status = await _submit_mfa_code(
             self._session,
             self._mfa_challenge_state,

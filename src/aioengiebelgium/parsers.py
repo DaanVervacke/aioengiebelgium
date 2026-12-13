@@ -165,8 +165,7 @@ def _as_bool_or_none(value: Any) -> bool | None:
 
 
 def _as_bool(value: Any) -> bool:
-    """Parse a wire boolean sent as a bool or as a true/false string,
-    ignoring capitalization. Anything else parses as False."""
+    """Parse a wire boolean from a bool or true/false string of any case, anything else as False."""
     if isinstance(value, bool):
         return value
     if isinstance(value, str):
@@ -1263,11 +1262,7 @@ def _parse_service_point_market_details(sub: Any) -> ServicePointMarketDetails |
 
 
 def parse_service_point(data: dict[str, Any], requested_ean: str) -> ServicePoint:
-    """Parse a service-point response.
-
-    ean_energy_types is keyed by the bare payload EAN, falling back to the
-    bare requested EAN when the payload omits it or sends an empty string.
-    """
+    """Parse a service-point response, keying ean_energy_types by the bare payload EAN."""
     division = _as_str_or_none(data.get("division"))
     ean = _as_str_or_none(data.get("ean"))
     ean_map = {} if division is None else {bare_ean(ean or requested_ean): division}
@@ -1954,11 +1949,7 @@ def _parse_primary_contact(sub: Any) -> PrimaryContact | None:
 
 
 def parse_customer_account_detail(data: dict[str, Any]) -> CustomerAccountDetail:
-    """Parse the customer-accounts/{can} response.
-
-    Raises ``EngieBeInvalidResponseError`` when customerAccountNumber is
-    missing, unlike the item-list parsers that skip and count.
-    """
+    """Parse the customer-accounts/{can} response, raising without a customerAccountNumber."""
     can = _as_str_or_none(data.get("customerAccountNumber"))
     if can is None:
         msg = "customer account detail response has no customerAccountNumber"

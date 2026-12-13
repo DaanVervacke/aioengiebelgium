@@ -139,11 +139,7 @@ async def request_text(
     params: dict[str, str] | None = None,
     timeout: float = DEFAULT_TIMEOUT,  # noqa: ASYNC109
 ) -> tuple[str, Mapping[str, str]]:
-    """Make a request and return (text, response_headers).
-
-    Redirects are not followed and error statuses raise. Call the raw
-    ``request`` for anything else.
-    """
+    """Make a request and return (text, response_headers): redirects are not followed."""
     async with request(
         session,
         method=method,

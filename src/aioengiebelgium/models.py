@@ -121,12 +121,7 @@ class CustomerAccountRelations:
 
 @dataclass(frozen=True, slots=True)
 class PriceSlot:
-    """A single time-of-use price slot.
-
-    ``time_of_use_slot_code`` is the raw wire code, for example
-    ``S_TOU1_OFFTAKE_PEAK``. It is not lowercased and does not match
-    ``TouSlotCode`` values.
-    """
+    """A single time-of-use price slot whose ``time_of_use_slot_code`` is the raw wire code."""
 
     time_of_use_slot_code: str
     price_value: float | None = None
@@ -156,11 +151,7 @@ class PricePeriod:
 
 @dataclass(frozen=True, slots=True)
 class ActiveTouPrice:
-    """The price that applies right now on a supplier time-of-use schedule.
-
-    The price fields are ``None`` when no price slot matches the current
-    schedule slot or the matching slot carries no price on the wire.
-    """
+    """The price that applies right now on a supplier time-of-use schedule."""
 
     slot_code: str
     price_value: float | None
@@ -185,19 +176,7 @@ class EanPrices:
         now: datetime,
         tz: ZoneInfo,
     ) -> ActiveTouPrice | None:
-        """Return the price that applies at ``now`` on the given supplier schedule.
-
-        Returns ``None`` when the direction has no switching schedule or when
-        no schedule slot covers ``now``. When no price period covers ``now``
-        or no price slot matches the current schedule slot, or the matching
-        slot carries no price on the wire, the current price fields are
-        ``None`` and ``next_transition`` still points at the next
-        slot or period boundary. ``next_transition`` is set even when no
-        price slot matches the next code, in which case the ``next_*`` price
-        fields stay ``None``. When a price period ends or starts before the
-        next slot boundary, ``next_transition`` is that boundary and the
-        ``next_*`` price fields resolve from the period that starts there.
-        """
+        """Return the price that applies at ``now``, or ``None`` when no schedule slot covers it."""
         _require_aware(now)
         direction_schedule = schedule.offtake if direction == "offtake" else schedule.injection
         if direction_schedule is None or not direction_schedule.has_multiple_slot_codes():
@@ -366,11 +345,7 @@ class MonthlyPeaks:
 
 @dataclass(frozen=True, slots=True)
 class TimedPeak:
-    """A single capacity tariff peak measurement at one point in time.
-
-    ``time`` is the start of the 15-minute peak slot. The slot length is
-    implied by the capacity tariff and is not part of the wire payload.
-    """
+    """A single capacity tariff peak measurement at the start of its 15-minute slot."""
 
     time: datetime
     peak_kw: float | None = None
@@ -379,15 +354,7 @@ class TimedPeak:
 
 @dataclass(frozen=True, slots=True)
 class Captar:
-    """Running capacity-tariff average of one month.
-
-    ``peak_kw`` is the average of the monthly peak power over the current
-    capacity-tariff period, which is the value the capacity tariff is
-    billed on. ``average_captar_peak_period`` counts the months elapsed
-    in that period. The server omits it before the period and in its
-    first month and has omitted it sporadically on other months too.
-    Treat ``None`` as no data, never as a period boundary.
-    """
+    """Running capacity-tariff average of one month: ``None`` means no data, never a boundary."""
 
     peak_kw: float | None = None
     average_captar_peak_period: int | None = None
@@ -602,10 +569,7 @@ class MonthReportHistoryEntry:
 
 @dataclass(frozen=True, slots=True)
 class SimulatedFlow:
-    """A simulated estimate for one electricity or gas amount.
-
-    The enclosing model decides the unit.
-    """
+    """A simulated estimate for one electricity or gas amount, unit set by the enclosing model."""
 
     value: float | None = None
 
@@ -735,10 +699,7 @@ class TouSlot:
 
 @dataclass(frozen=True, slots=True)
 class TouDirectionSchedule:
-    """TOU schedule for one direction, per weekday, with its best slot code.
-
-    The best slot code is the cheapest for offtake and the dearest for injection.
-    """
+    """TOU schedule for one direction, per weekday, with its cheapest or dearest best slot code."""
 
     optimal_timeslot_code: str | None = None
     monday: tuple[TouSlot, ...] = ()
@@ -920,11 +881,7 @@ class TouSchedulesResponse:
 
 @dataclass(frozen=True, slots=True)
 class ElectricityUsage:
-    """Flat electricity sums of one usage period.
-
-    Each field matches its direction in the ``energy`` breakdown of the same
-    usage period and is ``None`` when the payload omits the value.
-    """
+    """Flat electricity sums of one usage period, ``None`` when the payload omits the value."""
 
     offtake_kwh: float | None = None
     injection_kwh: float | None = None
@@ -941,11 +898,7 @@ class GasUsage:
 
 @dataclass(frozen=True, slots=True)
 class UsageTouPart:
-    """A single TOU-slot value within a usage energy or cost breakdown.
-
-    ``slot_code`` is the raw wire code, for example ``TOTAL_HOURS``. It is not
-    lowercased and does not match ``TouSlotCode`` values.
-    """
+    """A single TOU-slot value in a usage breakdown, with its raw wire ``slot_code``."""
 
     slot_code: str
     value: float | None = None
@@ -955,11 +908,7 @@ class UsageTouPart:
 
 @dataclass(frozen=True, slots=True)
 class UsageTouCrossPart:
-    """A joint supplier/distribution TOU-slot value for the combined ``parts`` list.
-
-    Both slot codes are raw wire codes. They are not lowercased and do not
-    match ``TouSlotCode`` values.
-    """
+    """A joint supplier and distribution TOU-slot value for the combined ``parts`` list."""
 
     supplier_slot_code: str
     distribution_slot_code: str
@@ -1169,11 +1118,7 @@ class MeterRead:
 
 @dataclass(frozen=True, slots=True)
 class MeterReadsResponse:
-    """Response from the meter-reads endpoint.
-
-    ``items`` is sorted by read date, then EAN, origin and division.
-    A missing origin or division sorts first.
-    """
+    """Response from the meter-reads endpoint, sorted by read date, EAN, origin and division."""
 
     items: tuple[MeterRead, ...] = ()
     skipped_entries: int = 0
@@ -1428,13 +1373,7 @@ class VehicleCapabilities:
 
 @dataclass(frozen=True, slots=True)
 class VehicleChargeState:
-    """The last charge state ENGIE received from a vehicle.
-
-    ``status``, ``policy_state`` and ``session_type`` are lowercase open
-    vocabularies. Known values are in ``VehicleChargeStatus``,
-    ``VehiclePolicyState`` and ``ChargingSessionType``. ``charge_power`` is in
-    kW and ``range`` in km.
-    """
+    """The last charge state ENGIE received from a vehicle, with open-vocabulary status fields."""
 
     status: str | None = None
     updated_at: datetime | None = None
@@ -1478,11 +1417,7 @@ class ElectricVehiclesResponse:
 
 @dataclass(frozen=True, slots=True)
 class DepartureTimes:
-    """The departure time per weekday of a vehicle.
-
-    ``mode`` is a lowercase open vocabulary. Known values are in
-    ``ChargeSettingMode``.
-    """
+    """The departure time per weekday of a vehicle, with an open-vocabulary ``mode``."""
 
     mode: str | None = None
     monday: time | None = None
@@ -1496,11 +1431,7 @@ class DepartureTimes:
 
 @dataclass(frozen=True, slots=True)
 class ChargeSettingValue:
-    """A battery percentage setting of a vehicle with the range it may be set to.
-
-    ``mode`` is a lowercase open vocabulary. Known values are in
-    ``ChargeSettingMode``.
-    """
+    """A battery percentage setting of a vehicle with the range it may be set to."""
 
     mode: str | None = None
     current_value: int | None = None
@@ -1522,12 +1453,7 @@ class VehicleChargeSettings:
 
 @dataclass(frozen=True, slots=True)
 class SmartChargeOutcome:
-    """Whether a Smart Charge session reached its target by the departure time.
-
-    ``state`` is a lowercase open vocabulary. Known values are in
-    ``SmartChargeOutcomeState``. The other fields stay None when the session
-    was on target.
-    """
+    """Whether a Smart Charge session reached its target by the departure time."""
 
     state: str | None = None
     battery_level_at_ready_by: int | None = None
@@ -1536,17 +1462,7 @@ class SmartChargeOutcome:
 
 @dataclass(frozen=True, slots=True)
 class ChargingSession:
-    """One charging session of a vehicle.
-
-    ``session_type``, ``status`` and ``source`` are lowercase open
-    vocabularies. Known values are in ``ChargingSessionType``,
-    ``ChargingSessionStatus`` and ``ChargingSessionSource``. A session with
-    status ``unknown`` can lack ``start``, ``end`` and ``battery_level_end``.
-    ``pause_end`` is the end of a pause in the session. Battery levels are
-    percentages.
-    ``business_agreement_number`` and ``smart_charge_outcome`` are set only on
-    Smart Charge sessions.
-    """
+    """One charging session of a vehicle, with open-vocabulary type, status and source fields."""
 
     id: int
     vehicle_name: str | None = None
@@ -1585,12 +1501,7 @@ class ChargingSessionDetails:
 
 @dataclass(frozen=True, slots=True)
 class ChargingSessionChargeSettings:
-    """The charge settings of the latest charging session of a vehicle.
-
-    ``target_battery_level`` is a percentage. ``departure_time_override`` is
-    the departure time set for this session only. ``direct`` is True when the
-    session charges at once instead of following Smart Charge.
-    """
+    """The charge settings of a vehicle's latest session, where ``direct`` charges at once."""
 
     target_battery_level: int | None = None
     departure_time_override: datetime | None = None
@@ -1599,10 +1510,7 @@ class ChargingSessionChargeSettings:
 
 @dataclass(frozen=True, slots=True)
 class ChargingSessionsPage:
-    """One page of the charging sessions of a customer account, newest first.
-
-    ``page_number`` is 0-based.
-    """
+    """One page of the charging sessions of a customer account, newest first, with 0-based pages."""
 
     items: tuple[ChargingSession, ...] = ()
     page_number: int | None = None
@@ -1614,13 +1522,7 @@ class ChargingSessionsPage:
 
 @dataclass(frozen=True, slots=True)
 class ChargingSessionsSummaryEntry:
-    """Charging totals of a customer account for one calendar month.
-
-    ``managed_consumption_kwh`` is the energy of sessions of type
-    ``smart_charging`` and ``public_consumption_kwh`` the energy of sessions
-    of type ``public``. ``reward`` is absent for months without a Smart Charge
-    reward.
-    """
+    """Charging totals of a customer account for one calendar month, by session type."""
 
     start: datetime
     session_count: int | None = None

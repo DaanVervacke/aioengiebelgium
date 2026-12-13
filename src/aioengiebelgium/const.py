@@ -1,8 +1,4 @@
-"""Constants for the ENGIE wire and login flow.
-
-The callback scheme in REDIRECT_URI uses dots and the authorize app
-scheme in APP_SCHEME uses hyphens. Both are real wire values and must
-stay as they are."""
+"""Constants for the ENGIE wire and login flow: the scheme spellings are real wire values."""
 
 from enum import StrEnum
 from importlib.metadata import PackageNotFoundError as _PackageNotFoundError
@@ -59,13 +55,7 @@ USER_AGENT_NATIVE = (
 
 
 class TouSlotCode(StrEnum):
-    """Known time-of-use schedule slot codes, stored lowercase.
-
-    ``canonicalise_slot_code`` drops any direction prefix such as
-    ``S_TOU1_OFFTAKE_`` and maps ``HIGH_LOAD_HOURS``, ``LOW_LOAD_HOURS`` and
-    the exclusive-night price code ``EN`` onto the matching values below.
-    Unknown codes pass through lowercased.
-    """
+    """Known time-of-use slot codes, stored lowercase. Unknown codes pass through lowercased."""
 
     PEAK = "peak"
     OFFPEAK = "offpeak"
