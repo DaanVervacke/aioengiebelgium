@@ -499,6 +499,11 @@ class EpexPayload:
     slot_duration: timedelta = timedelta(minutes=60)
     skipped_entries: int = 0
 
+    def slot_covering(self, now: datetime) -> EpexSlot | None:
+        """Return the slot whose ``[start, end)`` interval covers ``now``, or ``None``."""
+        _require_aware(now)
+        return next((slot for slot in self.slots if slot.start <= now < slot.end), None)
+
     def next_slot_boundary(self, now: datetime) -> datetime | None:
         """Return the next instant at which the current EPEX slot changes."""
         _require_aware(now)
@@ -532,6 +537,28 @@ class HappyHourEvent:
         """Return True when ``now`` falls inside any happy-hour window."""
         _require_aware(now)
         return any(w.start <= now < w.end for w in self.windows)
+
+    def current_window(self, now: datetime) -> HappyHourWindow | None:
+        """Return the window whose ``[start, end)`` interval covers ``now``, or ``None``."""
+        _require_aware(now)
+        return next((w for w in self.windows if w.start <= now < w.end), None)
+
+    def next_window_boundary(self, now: datetime) -> datetime | None:
+        """Return the next window boundary at which the happy-hour state flips."""
+        _require_aware(now)
+        active = self.is_active(now)
+        boundaries = sorted(
+            {
+                boundary
+                for window in self.windows
+                for boundary in (window.start, window.end)
+                if boundary > now
+            }
+        )
+        return next(
+            (boundary for boundary in boundaries if self.is_active(boundary) is not active),
+            None,
+        )
 
 
 @dataclass(frozen=True, slots=True)

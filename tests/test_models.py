@@ -158,6 +158,113 @@ def test_next_slot_boundary_returns_none_for_empty_slots() -> None:
     assert payload.next_slot_boundary(now) is None
 
 
+def test_epex_slot_covering_returns_slot_inside_interval() -> None:
+    start = datetime(2026, 5, 4, 12, 0, tzinfo=UTC)
+    payload = EpexPayload(slots=(_epex_slot(start),))
+    slot = payload.slot_covering(datetime(2026, 5, 4, 12, 30, tzinfo=UTC))
+    assert slot == _epex_slot(start)
+
+
+def test_epex_slot_covering_returns_none_between_slots() -> None:
+    covering = datetime(2026, 5, 4, 12, 0, tzinfo=UTC)
+    after_gap = datetime(2026, 5, 4, 14, 0, tzinfo=UTC)
+    payload = EpexPayload(slots=(_epex_slot(covering), _epex_slot(after_gap)))
+    assert payload.slot_covering(datetime(2026, 5, 4, 13, 30, tzinfo=UTC)) is None
+
+
+def test_epex_slot_covering_returns_none_for_empty_slots() -> None:
+    payload = EpexPayload(slots=())
+    assert payload.slot_covering(datetime(2026, 5, 4, 12, 30, tzinfo=UTC)) is None
+
+
+def test_epex_slot_covering_start_inclusive_end_exclusive() -> None:
+    start = datetime(2026, 5, 4, 12, 0, tzinfo=UTC)
+    payload = EpexPayload(slots=(_epex_slot(start),))
+    assert payload.slot_covering(start) == _epex_slot(start)
+    assert payload.slot_covering(start + timedelta(hours=1)) is None
+
+
+def test_happy_hour_current_window_returns_covering_window() -> None:
+    window = HappyHourWindow(
+        start=datetime(2026, 5, 4, 12, 0, tzinfo=UTC),
+        end=datetime(2026, 5, 4, 14, 0, tzinfo=UTC),
+    )
+    event = HappyHourEvent(windows=(window,))
+    assert event.current_window(datetime(2026, 5, 4, 13, 0, tzinfo=UTC)) is window
+
+
+def test_happy_hour_current_window_returns_none_outside_all_windows() -> None:
+    window = HappyHourWindow(
+        start=datetime(2026, 5, 4, 12, 0, tzinfo=UTC),
+        end=datetime(2026, 5, 4, 14, 0, tzinfo=UTC),
+    )
+    event = HappyHourEvent(windows=(window,))
+    assert event.current_window(datetime(2026, 5, 4, 15, 0, tzinfo=UTC)) is None
+
+
+def test_next_window_boundary_inside_window_returns_its_end() -> None:
+    window = HappyHourWindow(
+        start=datetime(2026, 5, 4, 12, 0, tzinfo=UTC),
+        end=datetime(2026, 5, 4, 14, 0, tzinfo=UTC),
+    )
+    event = HappyHourEvent(windows=(window,))
+    now = datetime(2026, 5, 4, 13, 0, tzinfo=UTC)
+    assert event.next_window_boundary(now) == window.end
+
+
+def test_next_window_boundary_before_first_window_returns_its_start() -> None:
+    window = HappyHourWindow(
+        start=datetime(2026, 5, 4, 12, 0, tzinfo=UTC),
+        end=datetime(2026, 5, 4, 14, 0, tzinfo=UTC),
+    )
+    event = HappyHourEvent(windows=(window,))
+    now = datetime(2026, 5, 4, 10, 0, tzinfo=UTC)
+    assert event.next_window_boundary(now) == window.start
+
+
+def test_next_window_boundary_inside_overlap_returns_final_end() -> None:
+    first = HappyHourWindow(
+        start=datetime(2026, 5, 4, 12, 0, tzinfo=UTC),
+        end=datetime(2026, 5, 4, 14, 0, tzinfo=UTC),
+    )
+    second = HappyHourWindow(
+        start=datetime(2026, 5, 4, 13, 30, tzinfo=UTC),
+        end=datetime(2026, 5, 4, 16, 0, tzinfo=UTC),
+    )
+    event = HappyHourEvent(windows=(first, second))
+    now = datetime(2026, 5, 4, 13, 0, tzinfo=UTC)
+    assert event.next_window_boundary(now) == second.end
+
+
+def test_next_window_boundary_adjacent_windows_returns_final_end() -> None:
+    first = HappyHourWindow(
+        start=datetime(2026, 5, 4, 12, 0, tzinfo=UTC),
+        end=datetime(2026, 5, 4, 14, 0, tzinfo=UTC),
+    )
+    second = HappyHourWindow(
+        start=datetime(2026, 5, 4, 14, 0, tzinfo=UTC),
+        end=datetime(2026, 5, 4, 16, 0, tzinfo=UTC),
+    )
+    event = HappyHourEvent(windows=(first, second))
+    now = datetime(2026, 5, 4, 13, 0, tzinfo=UTC)
+    assert event.next_window_boundary(now) == second.end
+
+
+def test_next_window_boundary_returns_none_when_no_future_window() -> None:
+    window = HappyHourWindow(
+        start=datetime(2026, 5, 4, 12, 0, tzinfo=UTC),
+        end=datetime(2026, 5, 4, 14, 0, tzinfo=UTC),
+    )
+    event = HappyHourEvent(windows=(window,))
+    now = datetime(2026, 5, 4, 15, 0, tzinfo=UTC)
+    assert event.next_window_boundary(now) is None
+
+
+def test_next_window_boundary_returns_none_for_empty_windows() -> None:
+    event = HappyHourEvent(windows=())
+    assert event.next_window_boundary(datetime(2026, 5, 4, 12, 0, tzinfo=UTC)) is None
+
+
 def test_happy_hour_is_active_inside_window() -> None:
     window = HappyHourWindow(
         start=datetime(2026, 5, 4, 12, 0, tzinfo=UTC),
@@ -747,8 +854,20 @@ def test_consumption_address_format(fields: dict[str, str], expected: str) -> No
             id="epex_next_slot_boundary",
         ),
         pytest.param(
+            lambda now: EpexPayload().slot_covering(now),
+            id="epex_slot_covering",
+        ),
+        pytest.param(
             lambda now: HappyHourEvent().is_active(now),
             id="happy_hour_is_active",
+        ),
+        pytest.param(
+            lambda now: HappyHourEvent().current_window(now),
+            id="happy_hour_current_window",
+        ),
+        pytest.param(
+            lambda now: HappyHourEvent().next_window_boundary(now),
+            id="happy_hour_next_window_boundary",
         ),
         pytest.param(
             lambda now: SolarSurplusForecasts().slot_covering(now),

@@ -440,6 +440,101 @@ the response is incomplete.
 .. autoclass:: aioengiebelgium.VehicleChargeState
    :members:
 
+Rule evaluation
+---------------
+
+Pure predicates and transition functions for the cost, happy-hour and
+solar-surplus rules of a consumer such as the ``engie_be`` Home Assistant
+integration. The transition functions are membership-edge based: pass the
+previous successful fetch as ``previous`` and they report what changed at
+``now``. ``previous=None`` means no baseline yet and never fires. A failed
+or partial fetch is the caller's signal to keep the previous baseline or
+pass ``None``.
+
+Threshold crossings keep equality on the old side, so a value exactly at
+the threshold never fires. Blocks are contiguous runs of payload slots:
+each slot's end equals the next slot's start and runs break at data gaps.
+Ties between equally cheap or dear blocks resolve to the earliest block.
+Unknown data (a missing covering slot, price, forecast value or level)
+never fires, and ``no_data`` is not a valid criterion level. The ``kind``
+values of the transition records are the snake_case keys the future Home
+Assistant triggers will register.
+
+Records
+~~~~~~~
+
+.. autoclass:: aioengiebelgium.EpexBlock
+   :members:
+
+.. autoclass:: aioengiebelgium.EpexTransition
+   :members:
+
+.. autoclass:: aioengiebelgium.HappyHourTransition
+   :members:
+
+.. autoclass:: aioengiebelgium.SolarSurplusTransition
+   :members:
+
+.. autoclass:: aioengiebelgium.SupplierPriceTransition
+   :members:
+
+Kinds
+~~~~~
+
+.. autoclass:: aioengiebelgium.EpexTransitionKind
+   :members:
+
+.. autoclass:: aioengiebelgium.HappyHourTransitionKind
+   :members:
+
+.. autoclass:: aioengiebelgium.SolarSurplusTransitionKind
+   :members:
+
+.. autoclass:: aioengiebelgium.SupplierPriceTransitionKind
+   :members:
+
+Predicates
+~~~~~~~~~~
+
+.. autofunction:: aioengiebelgium.epex_price_below
+
+.. autofunction:: aioengiebelgium.epex_price_above
+
+.. autofunction:: aioengiebelgium.epex_block
+
+.. autofunction:: aioengiebelgium.epex_in_block
+
+.. autofunction:: aioengiebelgium.supplier_price_below
+
+.. autofunction:: aioengiebelgium.supplier_price_above
+
+.. autofunction:: aioengiebelgium.solar_surplus_available
+
+.. autofunction:: aioengiebelgium.solar_surplus_level_at_least
+
+.. autofunction:: aioengiebelgium.solar_surplus_value_at_least
+
+Transitions
+~~~~~~~~~~~
+
+.. autofunction:: aioengiebelgium.happy_hour_transitions
+
+.. autofunction:: aioengiebelgium.epex_threshold_transitions
+
+.. autofunction:: aioengiebelgium.epex_slot_transitions
+
+.. autofunction:: aioengiebelgium.epex_block_transitions
+
+.. autofunction:: aioengiebelgium.supplier_price_transitions
+
+.. autofunction:: aioengiebelgium.supplier_price_threshold_transitions
+
+.. autofunction:: aioengiebelgium.solar_surplus_level_transitions
+
+.. autofunction:: aioengiebelgium.solar_surplus_value_transitions
+
+.. autofunction:: aioengiebelgium.solar_surplus_window_transitions
+
 Enums
 -----
 
