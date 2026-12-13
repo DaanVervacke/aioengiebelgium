@@ -37,7 +37,14 @@ customer's ENGIE service (the departure time and target battery level of the
 latest Smart Charge session). It has been run against a live account. ENGIE
 accepts a departure at most 7 days ahead and answers HTTP 500 beyond that, so
 the client rejects a later one with
-:exc:`~aioengiebelgium.EngieBeInvalidArgumentsError` before sending.
+:exc:`~aioengiebelgium.EngieBeInvalidArgumentsError` before sending. The three
+values are always sent together, so read the current settings with
+``async_get_latest_charging_session_charge_settings`` first to keep one of
+them unchanged.
+
+``async_get_charging_sessions`` and ``async_get_invoices`` page their
+results: ``page_number`` is 0-based and the page metadata holds the total
+number of sessions or invoices and pages.
 
 .. autoclass:: aioengiebelgium.EngieBeClient
    :members:
@@ -76,6 +83,9 @@ the response is incomplete.
 
 .. autoclass:: aioengiebelgium.ActiveTouPrice
    :members:
+
+   The price fields are ``None`` when no price slot matches the current
+   schedule slot, or when the matching slot carries no price on the wire.
 
 .. autoclass:: aioengiebelgium.AssetBrand
    :members:
@@ -190,6 +200,17 @@ the response is incomplete.
 
 .. autoclass:: aioengiebelgium.EanPrices
    :members:
+
+   ``active_price_at`` returns ``None`` when the direction has no switching
+   schedule or no schedule slot covers ``now``. When no price period covers
+   ``now``, or no price slot matches the current schedule slot, or the
+   matching slot carries no price on the wire, the current price fields are
+   ``None`` and ``next_transition`` still points at the next slot or period
+   boundary. ``next_transition`` is set even when no price slot matches the
+   next code, in which case the ``next_*`` price fields stay ``None``. When a
+   price period ends or starts before the next slot boundary,
+   ``next_transition`` is that boundary and the ``next_*`` price fields
+   resolve from the period that starts there.
 
 .. autoclass:: aioengiebelgium.ElectricityUsage
    :members:
@@ -335,6 +356,10 @@ the response is incomplete.
 .. autoclass:: aioengiebelgium.PriceSlot
    :members:
 
+   ``time_of_use_slot_code`` is the raw wire code, for example
+   ``S_TOU1_OFFTAKE_PEAK``: it is not lowercased and matches no
+   ``TouSlotCode`` value.
+
 .. autoclass:: aioengiebelgium.PricesResponse
    :members:
 
@@ -452,7 +477,10 @@ or partial fetch is the caller's signal to keep the previous baseline or
 pass ``None``.
 
 Threshold crossings keep equality on the old side, so a value exactly at
-the threshold never fires. Blocks are contiguous runs of payload slots:
+the threshold never fires. A ``threshold_eur_per_kwh`` must be positive: the
+predicates and transitions reject a non-positive one with
+:exc:`~aioengiebelgium.EngieBeInvalidArgumentsError`. Blocks are contiguous
+runs of payload slots:
 each slot's end equals the next slot's start and runs break at data gaps.
 Ties between equally cheap or dear blocks resolve to the earliest block.
 Unknown data (a missing covering slot, price, forecast value or level)

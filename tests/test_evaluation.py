@@ -121,16 +121,6 @@ def _solar_at(
             id="epex_block",
         ),
         pytest.param(
-            lambda now: supplier_price_transitions(None, _price(), now),
-            id="supplier_price",
-        ),
-        pytest.param(
-            lambda now: supplier_price_threshold_transitions(
-                None, _price(), now, threshold_eur_per_kwh=0.15, direction="below"
-            ),
-            id="supplier_price_threshold",
-        ),
-        pytest.param(
             lambda now: solar_surplus_level_transitions(
                 None,
                 _solar_at(0, level="low_surplus"),
@@ -650,25 +640,18 @@ def test_epex_block_unknown_when_payload_too_short() -> None:
     assert epex_block_transitions(long_enough, short, now, block_slots=2) == ()
 
 
-def test_epex_block_ended_carries_none_slot_when_fetch_no_longer_covers_now() -> None:
+def test_epex_block_stays_silent_when_fetch_no_longer_covers_now() -> None:
     previous = _epex_payload((0.20, 0.05, 0.06, 0.20))
     tomorrow = _START + timedelta(days=1)
     current = _epex_payload((0.05, 0.05, 0.30), tomorrow)
     now = _START + timedelta(hours=1, minutes=30)
-    transitions = epex_block_transitions(previous, current, now, block_slots=2)
-    assert len(transitions) == 1
-    transition = transitions[0]
-    assert transition.kind is EpexTransitionKind.CHEAPEST_BLOCK_ENDED
-    assert transition.slot is None
-    assert transition.previous_slot == previous.slots[1]
-    assert transition.block is not None
-    assert transition.block.start == _START + timedelta(hours=1)
+    assert epex_block_transitions(previous, current, now, block_slots=2) == ()
 
 
 def test_supplier_price_changed_on_code_rollover() -> None:
     previous = _price(slot_code="peak", value=0.20)
     current = _price(slot_code="offpeak", value=0.20)
-    transitions = supplier_price_transitions(previous, current, _NOW)
+    transitions = supplier_price_transitions(previous, current)
     assert len(transitions) == 1
     transition = transitions[0]
     assert transition.kind is SupplierPriceTransitionKind.PRICE_CHANGED
@@ -679,7 +662,7 @@ def test_supplier_price_changed_on_code_rollover() -> None:
 def test_supplier_price_changed_on_price_revision_under_same_code() -> None:
     previous = _price(slot_code="peak", value=0.20)
     current = _price(slot_code="peak", value=0.25)
-    transitions = supplier_price_transitions(previous, current, _NOW)
+    transitions = supplier_price_transitions(previous, current)
     assert len(transitions) == 1
     assert transitions[0].kind is SupplierPriceTransitionKind.PRICE_CHANGED
 
@@ -687,21 +670,21 @@ def test_supplier_price_changed_on_price_revision_under_same_code() -> None:
 def test_supplier_price_unchanged_stays_silent() -> None:
     previous = _price(slot_code="peak", value=0.20)
     current = _price(slot_code="peak", value=0.20)
-    assert supplier_price_transitions(previous, current, _NOW) == ()
+    assert supplier_price_transitions(previous, current) == ()
 
 
 def test_supplier_price_none_price_is_unknown_under_equal_codes() -> None:
     previous = _price(slot_code="peak", value=0.20)
     unknown_current = _price(slot_code="peak", value=None)
-    assert supplier_price_transitions(previous, unknown_current, _NOW) == ()
+    assert supplier_price_transitions(previous, unknown_current) == ()
     unknown_previous = _price(slot_code="peak", value=None)
-    assert supplier_price_transitions(unknown_previous, previous, _NOW) == ()
+    assert supplier_price_transitions(unknown_previous, previous) == ()
 
 
 def test_supplier_price_code_change_fires_despite_none_price() -> None:
     previous = _price(slot_code="peak", value=None)
     current = _price(slot_code="offpeak", value=None)
-    transitions = supplier_price_transitions(previous, current, _NOW)
+    transitions = supplier_price_transitions(previous, current)
     assert len(transitions) == 1
     assert transitions[0].kind is SupplierPriceTransitionKind.PRICE_CHANGED
 
@@ -710,7 +693,7 @@ def test_supplier_price_threshold_crossed_below() -> None:
     previous = _price(value=0.20)
     current = _price(value=0.10)
     transitions = supplier_price_threshold_transitions(
-        previous, current, _NOW, threshold_eur_per_kwh=0.15, direction="below"
+        previous, current, threshold_eur_per_kwh=0.15, direction="below"
     )
     assert len(transitions) == 1
     transition = transitions[0]
@@ -724,7 +707,7 @@ def test_supplier_price_threshold_crossed_above() -> None:
     previous = _price(value=0.10)
     current = _price(value=0.20)
     transitions = supplier_price_threshold_transitions(
-        previous, current, _NOW, threshold_eur_per_kwh=0.15, direction="above"
+        previous, current, threshold_eur_per_kwh=0.15, direction="above"
     )
     assert len(transitions) == 1
     assert transitions[0].kind is SupplierPriceTransitionKind.PRICE_CROSSED_ABOVE
@@ -735,13 +718,13 @@ def test_supplier_price_threshold_at_exact_threshold_never_fires() -> None:
     current = _price(value=0.15)
     assert (
         supplier_price_threshold_transitions(
-            previous, current, _NOW, threshold_eur_per_kwh=0.15, direction="below"
+            previous, current, threshold_eur_per_kwh=0.15, direction="below"
         )
         == ()
     )
     assert (
         supplier_price_threshold_transitions(
-            previous, current, _NOW, threshold_eur_per_kwh=0.15, direction="above"
+            previous, current, threshold_eur_per_kwh=0.15, direction="above"
         )
         == ()
     )
@@ -752,7 +735,7 @@ def test_supplier_price_threshold_no_crossing_stays_silent() -> None:
     current = _price(value=0.11)
     assert (
         supplier_price_threshold_transitions(
-            previous, current, _NOW, threshold_eur_per_kwh=0.15, direction="below"
+            previous, current, threshold_eur_per_kwh=0.15, direction="below"
         )
         == ()
     )
@@ -760,7 +743,7 @@ def test_supplier_price_threshold_no_crossing_stays_silent() -> None:
     current = _price(value=0.21)
     assert (
         supplier_price_threshold_transitions(
-            previous, current, _NOW, threshold_eur_per_kwh=0.15, direction="above"
+            previous, current, threshold_eur_per_kwh=0.15, direction="above"
         )
         == ()
     )
@@ -772,13 +755,13 @@ def test_supplier_price_threshold_none_price_is_unknown() -> None:
     current = _price(value=0.10)
     assert (
         supplier_price_threshold_transitions(
-            previous, unknown, _NOW, threshold_eur_per_kwh=0.15, direction="below"
+            previous, unknown, threshold_eur_per_kwh=0.15, direction="below"
         )
         == ()
     )
     assert (
         supplier_price_threshold_transitions(
-            unknown, current, _NOW, threshold_eur_per_kwh=0.15, direction="below"
+            unknown, current, threshold_eur_per_kwh=0.15, direction="below"
         )
         == ()
     )
@@ -1239,16 +1222,6 @@ def test_epex_threshold_crossing_across_fall_back_dst() -> None:
             id="epex_block_transitions",
         ),
         pytest.param(
-            lambda now: supplier_price_transitions(None, _price(), now),
-            id="supplier_price_transitions",
-        ),
-        pytest.param(
-            lambda now: supplier_price_threshold_transitions(
-                None, _price(), now, threshold_eur_per_kwh=0.15, direction="below"
-            ),
-            id="supplier_price_threshold_transitions",
-        ),
-        pytest.param(
             lambda now: solar_surplus_level_transitions(
                 None,
                 _solar_at(0, level="low_surplus"),
@@ -1304,26 +1277,50 @@ def test_non_positive_value_kwh_raises(invoke: Callable[[], object]) -> None:
         invoke()
 
 
-def test_epex_price_below_accepts_negative_thresholds() -> None:
+def test_epex_negative_slot_prices_compare_against_positive_thresholds() -> None:
     payload = _epex_payload((-0.02,))
-    assert epex_price_below(payload, threshold_eur_per_kwh=0.0, now=_NOW) is True
-    assert epex_price_below(payload, threshold_eur_per_kwh=-0.05, now=_NOW) is False
+    assert epex_price_below(payload, threshold_eur_per_kwh=0.01, now=_NOW) is True
+    assert epex_price_above(payload, threshold_eur_per_kwh=0.01, now=_NOW) is False
 
 
-def test_epex_threshold_crossed_below_zero_threshold() -> None:
-    previous = _epex_payload((0.05,))
-    current = _epex_payload((-0.02,))
-    transitions = epex_threshold_transitions(
-        previous, current, _NOW, threshold_eur_per_kwh=0.0, direction="below"
-    )
-    assert len(transitions) == 1
-    assert transitions[0].kind is EpexTransitionKind.PRICE_CROSSED_BELOW
-    assert transitions[0].threshold_eur_per_kwh == 0.0
-
-
-def test_supplier_price_predicates_accept_negative_thresholds() -> None:
-    assert supplier_price_below(_price(value=-0.02), threshold_eur_per_kwh=0.0) is True
-    assert supplier_price_above(_price(value=-0.02), threshold_eur_per_kwh=-0.05) is True
+@pytest.mark.parametrize(
+    "invoke",
+    [
+        pytest.param(
+            lambda: epex_price_below(_epex_payload((0.10,)), threshold_eur_per_kwh=0.0, now=_NOW),
+            id="epex_price_below_zero",
+        ),
+        pytest.param(
+            lambda: epex_price_above(_epex_payload((0.10,)), threshold_eur_per_kwh=-0.05, now=_NOW),
+            id="epex_price_above_negative",
+        ),
+        pytest.param(
+            lambda: epex_threshold_transitions(
+                None, _epex_payload((0.10,)), _NOW, threshold_eur_per_kwh=0.0, direction="below"
+            ),
+            id="epex_threshold_zero",
+        ),
+        pytest.param(
+            lambda: supplier_price_below(_price(value=0.10), threshold_eur_per_kwh=0.0),
+            id="supplier_price_below_zero",
+        ),
+        pytest.param(
+            lambda: supplier_price_above(_price(value=0.10), threshold_eur_per_kwh=-0.05),
+            id="supplier_price_above_negative",
+        ),
+        pytest.param(
+            lambda: supplier_price_threshold_transitions(
+                None, _price(), threshold_eur_per_kwh=0.0, direction="below"
+            ),
+            id="supplier_price_threshold_zero",
+        ),
+    ],
+)
+def test_non_positive_threshold_raises(invoke: Callable[[], object]) -> None:
+    with pytest.raises(
+        EngieBeInvalidArgumentsError, match="threshold_eur_per_kwh must be positive"
+    ):
+        invoke()
 
 
 @pytest.mark.parametrize(
@@ -1359,7 +1356,6 @@ def test_non_positive_block_slots_raise(block_slots: int) -> None:
             lambda: supplier_price_threshold_transitions(
                 None,
                 _price(),
-                _NOW,
                 threshold_eur_per_kwh=0.15,
                 direction="sideways",  # type: ignore[arg-type]
             ),
