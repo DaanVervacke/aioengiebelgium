@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Before 1.0, breaking changes ship as minor bumps.
 
+## [0.18.0] - 2026-12-13
+
+### Bug Fixes
+
+- Sort meter reads chronologically and pin the order in tests
+
+### Documentation
+
+- State the verified usage-details, meter-reads and epex range facts
+- State the meter-reads sort contract and trim the readme usage row
+- Collapse every docstring to one line
+
+### Features
+
+- Add the rule-evaluation surface for triggers and conditions
+
 ## [0.17.0] - 2026-12-12
 
 ### Documentation
@@ -393,7 +409,8 @@ Before 1.0, breaking changes ship as minor bumps.
 
 - Initial release.
 
-[Unreleased]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.14.0...v0.15.0
