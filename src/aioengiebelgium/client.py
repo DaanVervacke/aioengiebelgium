@@ -189,14 +189,7 @@ class EngieBeClient:
         return self._tokens.is_expired(now)
 
     async def close(self) -> None:
-        """Close the client.
-
-        Aborts any login flow this client started that has not finished,
-        waits for an in-flight on_token_refresh delivery and
-        delivers a rotation recorded before the close, then closes the
-        session only if this client created it. New token work after the
-        close raises EngieBeClientClosedError.
-        """
+        """Close the client, aborting an unfinished login flow and closing a session it created."""
         self._closed = True
         while self._flows:
             await self._flows.pop().async_abort()
@@ -219,11 +212,7 @@ class EngieBeClient:
         *,
         auth_session: aiohttp.ClientSession | None = None,
     ) -> AuthFlow:
-        """Run the credentials phase of the login and return an AuthFlow awaiting the MFA code.
-
-        The client tracks the flow until it finishes. Closing the client
-        aborts a flow that has not finished.
-        """
+        """Run the credentials phase of the login and return an AuthFlow awaiting the MFA code."""
         self._raise_if_closed()
         auth = _transport.OwnedSession(
             auth_session if auth_session is not None else aiohttp.ClientSession(),
@@ -250,12 +239,7 @@ class EngieBeClient:
         return flow
 
     async def async_refresh_token(self) -> tuple[str, str]:
-        """Refresh tokens. Returns (new_access_token, new_refresh_token).
-
-        With an on_token_refresh callback set, a call that rotated returns
-        only after the callback persisted the newest pair, so keep the
-        callback fast.
-        """
+        """Refresh tokens, returning after an on_token_refresh callback persisted the pair."""
         self._raise_if_closed()
         return await self._tokens.refresh()
 
@@ -303,17 +287,7 @@ class EngieBeClient:
         include_daily_peaks: bool = True,
         include_captar: bool = False,
     ) -> PeaksResponse:
-        """Fetch capacity tariff peaks over a date range.
-
-        ``end_date`` is exclusive: the half-open range [start_date, end_date).
-        One ``PeaksMonthItem`` per calendar month intersecting the range. Daily
-        peaks are limited to the range, while ``peak_of_the_month``,
-        ``previous_peak_of_the_month`` and ``captar`` always cover the whole
-        month. ``captar`` is only sent when ``include_captar`` is True. The
-        server omits it before the capacity-tariff period and in its first
-        month, and has omitted it sporadically on other months too, so treat
-        ``None`` as no data.
-        """
+        """Fetch capacity tariff peaks over [start_date, end_date) with one item per month."""
         args = PeaksRangeArgs(
             ban=business_agreement_number,
             ean=ean,
@@ -350,23 +324,7 @@ class EngieBeClient:
         *,
         include_simulation: bool = False,
     ) -> UsageDetailsResponse:
-        """Fetch energy usage details for a date range.
-
-        ``end_date`` is exclusive: the half-open range
-        ``[start_date, end_date)``. Items carry ``start`` and ``end`` in
-        Brussels local time, with 25 or 23 items on a daylight-saving
-        transition day. Gas volumes are hourly kWh and sit next to
-        electricity when the business agreement has a gas contract.
-
-        The server returns the entire requested range in one response
-        with no window limit, and silently starts at the first data the
-        installation ever produced, so a request reaching further back
-        yields no error but fewer items. Hours of the most recent day
-        arrive with ``partial_data`` set and firm up roughly a day later,
-        so re-fetching a recent window returns corrections. Granularities
-        agree with each other: hourly values sum to the daily value of
-        the same day.
-        """
+        """Fetch energy usage details for the half-open range [start_date, end_date)."""
         args = UsageArgs(
             ban=business_agreement_number,
             start_date=start_date,
@@ -423,16 +381,7 @@ class EngieBeClient:
         start_date: date | None = None,
         end_date: date | None = None,
     ) -> MeterReadsResponse:
-        """Fetch meter reads: the latest only, a date range, or the full history by default.
-
-        The server returns items in no particular order, so they come back
-        sorted by read date, EAN, origin and division, with a missing origin
-        or division sorting first. Register indexes are
-        absolute meter counters. Electricity is split over the
-        high-load and low-load registers, gas comes in cubic meters.
-        The full history reaches back to the first data of the
-        installation.
-        """
+        """Fetch meter reads: the latest only, a date range, or the full history by default."""
         args = MeterReadsArgs(
             ban=business_agreement_number,
             latest=latest,
@@ -508,37 +457,22 @@ class EngieBeClient:
         self,
         customer_account_number: str,
     ) -> ElectricVehiclesResponse:
-        """Fetch the vehicles of a customer account with their capabilities and charge state.
-
-        Inactive vehicles are included. Check ``active`` on each vehicle.
-        """
+        """Fetch the vehicles of a customer account with their capabilities and charge state."""
         return await self._call(ELECTRIC_VEHICLES, CanArgs(can=customer_account_number))
 
     async def async_get_vehicle_charge_settings(self, vehicle_id: int) -> VehicleChargeSettings:
-        """Fetch the Smart Charge settings of a vehicle: departure times and battery levels.
-
-        The wire API sends vehicle and charging session ids as integers, so
-        ``vehicle_id`` is an int, unlike the string ids of the billing side.
-        """
+        """Fetch the Smart Charge settings of a vehicle: departure times and battery levels."""
         return await self._call(VEHICLE_CHARGE_SETTINGS, VehicleArgs(vehicle_id=vehicle_id))
 
     async def async_get_latest_charging_session(self, vehicle_id: int) -> ChargingSessionDetails:
-        """Fetch the latest charging session of a vehicle with its energy per interval.
-
-        ``vehicle_id`` is an int: the wire API numbers vehicles and charging
-        sessions, while the billing side uses string ids.
-        """
+        """Fetch the latest charging session of a vehicle with its energy per interval."""
         return await self._call(LATEST_CHARGING_SESSION, VehicleArgs(vehicle_id=vehicle_id))
 
     async def async_get_latest_charging_session_charge_settings(
         self,
         vehicle_id: int,
     ) -> ChargingSessionChargeSettings:
-        """Fetch the target battery level and departure time of the latest charging session.
-
-        ``vehicle_id`` is an int: the wire API numbers vehicles and charging
-        sessions, while the billing side uses string ids.
-        """
+        """Fetch the target battery level and departure time of the latest charging session."""
         args = VehicleArgs(vehicle_id=vehicle_id)
         return await self._call(LATEST_CHARGING_SESSION_CHARGE_SETTINGS, args)
 
@@ -550,14 +484,7 @@ class EngieBeClient:
         target_battery_level: int,
         direct: bool = False,
     ) -> ChargingSessionChargeSettings:
-        """Set the departure time, target battery level and direct flag of the latest session.
-
-        This changes the customer's ENGIE Smart Charge settings. ``departure_time_override``
-        must be timezone-aware and at most 7 days ahead, as ENGIE rejects anything later
-        with an HTTP 500. ``target_battery_level`` is a percentage from 0 to 100. The
-        three values are always sent together, so read the current settings first to
-        keep one of them unchanged.
-        """
+        """Set the departure time, target battery level and direct flag of the latest session."""
         args = UpdateSessionChargeSettingsArgs(
             vehicle_id=vehicle_id,
             departure_time_override=departure_time_override,
@@ -575,11 +502,7 @@ class EngieBeClient:
         page_number: int = 0,
         page_size: int = 20,
     ) -> ChargingSessionsPage:
-        """Fetch one page of the charging sessions of a customer account in a date range.
-
-        ``page_number`` is 0-based. The page metadata holds the total number of
-        sessions and pages. The app sends ``page_size`` 20.
-        """
+        """Fetch one page of the charging sessions of a customer account in a date range."""
         args = ChargingSessionsArgs(
             can=customer_account_number,
             start_date=start_date,
@@ -590,11 +513,7 @@ class EngieBeClient:
         return await self._call(CHARGING_SESSIONS, args)
 
     async def async_get_charging_session(self, session_id: int) -> ChargingSessionDetails:
-        """Fetch one charging session with its energy per interval.
-
-        ``session_id`` is an int: the wire API numbers charging sessions,
-        unlike the string ids of the billing side.
-        """
+        """Fetch one charging session with its energy per interval."""
         return await self._call(CHARGING_SESSION, ChargingSessionArgs(session_id=session_id))
 
     async def async_get_charging_sessions_summary(
@@ -616,14 +535,7 @@ class EngieBeClient:
         *,
         granularity: EpexGranularity = EpexGranularity.HOURLY,
     ) -> EpexPayload:
-        """Fetch EPEX day-ahead market prices.
-
-        The window is spelled ``from_dt`` and ``to_dt`` because the market
-        quotes datetimes, not calendar dates. Day-ahead prices appear in
-        the afternoon before the delivery day, so a window without them
-        raises EngieBeEpexNotPublishedError. The endpoint also serves
-        years of history, so the same call works for backfilling.
-        """
+        """Fetch EPEX day-ahead market prices for the [from_dt, to_dt) window."""
         args = EpexArgs(from_dt=from_dt, to_dt=to_dt, granularity=granularity)
         return await self._call(EPEX_PRICES, args)
 
@@ -653,23 +565,14 @@ class EngieBeClient:
         page_number: int = 0,
         page_size: int = 20,
     ) -> InvoicesPage:
-        """Fetch one page of the invoices of a customer account, oldest first.
-
-        ``page_number`` is 0-based. The page metadata holds the total number
-        of invoices and pages.
-        """
+        """Fetch one page of the invoices of a customer account, oldest first."""
         args = InvoicesArgs(
             can=customer_account_number, page_number=page_number, page_size=page_size
         )
         return await self._call(INVOICES, args)
 
     async def async_get_invoice_document(self, invoice_id: str) -> bytes:
-        """Download the PDF document of an invoice. Returns the raw PDF bytes.
-
-        ``invoice_id`` is a digit string. The wire API types each resource
-        id its own way: vehicle and charging session ids are integers,
-        while ids on the billing side are digit strings.
-        """
+        """Download the PDF document of an invoice. Returns the raw PDF bytes."""
         return await self._call(INVOICE_DOCUMENT, InvoiceArgs(invoice_id=invoice_id))
 
     async def async_export_charging_sessions(
@@ -680,10 +583,7 @@ class EngieBeClient:
         *,
         csv: bool = False,
     ) -> bytes:
-        """Export the charging sessions of a customer account in a date range.
-
-        Returns XLSX bytes by default, CSV bytes when ``csv`` is true.
-        """
+        """Export charging sessions in a date range as XLSX, or CSV when ``csv`` is true."""
         args = ExportArgs(
             can=customer_account_number,
             start_date=start_date,
@@ -794,14 +694,7 @@ class EngieBeClient:
         wire: WireRequest,
         perform: Callable[[dict[str, str]], Awaitable[ResultT]],
     ) -> ResultT:
-        """Make an authenticated request, refreshing proactively then on 401.
-
-        Optional-auth endpoints skip the proactive refresh and send no token
-        when none is held. When their held token meets a 401 and no refresh
-        token exists, they retry once with no Authorization header. Only
-        errors of the request itself go through endpoint.raise_error, never
-        refresh errors.
-        """
+        """Make an authenticated request, refreshing proactively then on 401."""
         self._raise_if_closed()
         if not wire.optional_auth:
             await self._tokens.ensure_fresh()

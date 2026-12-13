@@ -117,12 +117,7 @@ def _mfa_submit_path(mfa: MfaMethod) -> str:
 
 
 def _register_credentials_phase(m: aioresponses, *, mfa: MfaMethod = MfaMethod.SMS) -> None:
-    """Register mocks for the credentials phase of the login flow.
-
-    The identifier, password and SMS challenge pages are the captured real
-    Auth0 pages, so the harvest runs against the true page shapes. Only the
-    edges without a capture run on hand-built bodies.
-    """
+    """Register mocks for the credentials phase, using the captured real Auth0 page shapes."""
     m.get(_q(_AUTHORIZE_URL), body=_redirect_body(_OAUTH_STATE, "/u/login/identifier"))
     m.get(_q(_LOGIN_IDENTIFIER_URL), body=_html_fixture("auth_page_identifier.html"))
     m.post(_q(_LOGIN_IDENTIFIER_URL), body=_redirect_body(_OAUTH_STATE, "/u/login/password"))
@@ -169,11 +164,7 @@ def load_fixture() -> Callable[[str], dict[str, Any]]:
 
 @pytest.fixture
 def created_sessions(monkeypatch: pytest.MonkeyPatch) -> list[aiohttp.ClientSession]:
-    """Track every aiohttp session the code under test creates.
-
-    Lets ownership tests observe session closure through public state instead
-    of reaching into ``flow._session``.
-    """
+    """Track every aiohttp session the code under test creates, for ownership tests of closure."""
     created: list[aiohttp.ClientSession] = []
     real_session_cls = aiohttp.ClientSession
 

@@ -1,7 +1,4 @@
-"""Endpoint catalog: the method, URL, params, body, user agent and parser of each API endpoint.
-
-The client adds the shared request headers.
-"""
+"""Endpoint catalog: the method, URL, params, body, user agent and parser of each API endpoint."""
 
 import calendar
 import re

@@ -1,9 +1,4 @@
-"""Tests for the Bruno collection drift check.
-
-``scripts/`` is outside the coverage source, so these are regression guards for
-the failure branches rather than coverage contributors: they prove each check
-still fires, catching a refactor that silently stops one.
-"""
+"""Tests for the Bruno collection drift check, pinning that each failure branch still fires."""
 
 from __future__ import annotations
 

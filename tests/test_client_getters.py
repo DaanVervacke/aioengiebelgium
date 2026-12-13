@@ -128,11 +128,7 @@ def _feature_flag_call(flag: FeatureFlagKey) -> _ClientCall:
 
 @dataclass(frozen=True)
 class _WireCase:
-    """One getter call plus the exact wire request and payload expectations it pins.
-
-    Expectations are literals held here, independent of the catalog, so a
-    catalog regression cannot silently rewrite what the test demands.
-    """
+    """One getter call plus the exact wire request and payload expectations, held as literals."""
 
     id: str
     fixture_name: str | None
@@ -1787,10 +1783,7 @@ async def test_no_tokens_fast_fails() -> None:
 
 
 async def test_error_response_raises_communication_error() -> None:
-    """End-to-end: a 500 from the API surfaces as EngieBeCommunicationError.
-
-    Exhaustive status/exception mapping lives in test_transport.py.
-    """
+    """End-to-end: a 500 from the API surfaces as EngieBeCommunicationError."""
     with aioresponses() as m:
         m.get(_any_query(_RELATIONS_URL), status=500)
         async with aiohttp.ClientSession() as session:

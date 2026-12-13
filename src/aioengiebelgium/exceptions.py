@@ -27,19 +27,11 @@ class EngieBeEpexNotPublishedError(EngieBeCommunicationError):
 
 
 class EngieBeInvalidResponseError(EngieBeError):
-    """A response below HTTP 400 that the client cannot use.
-
-    The body is not the expected JSON object, or a call that expects no body
-    got a status outside 2xx.
-    """
+    """A response below HTTP 400 that the client cannot use: not the expected JSON object."""
 
 
 class EngieBeAuthenticationError(EngieBeError):
-    """Authentication errors.
-
-    Bad credentials, no token held, an expired or rejected token, an
-    ambiguous login response, or an MFA submit after the flow finished.
-    """
+    """Authentication errors: bad credentials, a bad or missing token, or a finished flow."""
 
 
 class EngieBeMfaError(EngieBeAuthenticationError):
@@ -47,14 +39,7 @@ class EngieBeMfaError(EngieBeAuthenticationError):
 
 
 class EngieBeAuthFlowError(EngieBeCommunicationError):
-    """The auth machinery could not follow the responses the server returned.
-
-    An unrecognized page, a missing authorize or challenge state, a resume
-    that did not reach the callback, an OAuth state mismatch, a callback
-    without an authorization code, or a token endpoint response without
-    both tokens. These are server-side or transient: retry the flow, and
-    only ask for credentials again when the error names them.
-    """
+    """The auth machinery could not follow the responses the server returned. Retry the flow."""
 
 
 class EngieBeClientClosedError(EngieBeError):
@@ -62,24 +47,14 @@ class EngieBeClientClosedError(EngieBeError):
 
 
 class EngieBeInvalidArgumentsError(EngieBeError, ValueError):
-    """A caller passed an argument the client rejects before any request.
-
-    A malformed EAN, business agreement or customer account number, a
-    naive datetime, an out-of-range month, page or battery level, or a
-    departure time further than 7 days ahead. This never means an API
-    failure: the arguments never reached the server. It also derives
-    from ValueError, so code catching either family keeps working.
-    """
+    """A caller argument the client rejects before any request, also a ValueError."""
 
 
 _CLOSED_MESSAGE = "Client is closed. Create a new EngieBeClient"
 
 
 def _api_error_for(status: int) -> EngieBeError:
-    """Build the exception for an HTTP error status.
-
-    Authentication at 401, communication for every other error status.
-    """
+    """Build the exception for an HTTP error: authentication at 401, communication otherwise."""
     if status == HTTPStatus.UNAUTHORIZED:
         msg = "Authentication failed (401)"
         return EngieBeAuthenticationError(msg, status=status)

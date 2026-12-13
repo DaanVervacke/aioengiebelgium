@@ -32,11 +32,7 @@ def _cancel_aimed_at_current_task() -> bool:
 
 
 async def _wait_for_delivery(delivery: asyncio.Task[None]) -> None:
-    """Wait for a delivery task without taking a cancel aimed at it.
-
-    The drain task itself never waits on its own delivery, and a cancel
-    aimed at the delivery does not land on the caller waiting for it.
-    """
+    """Wait for a delivery task without taking a cancel aimed at the delivery waiting on it."""
     if asyncio.current_task() is delivery:
         return
     try:
@@ -111,15 +107,7 @@ class TokenLifecycle:
         return self._access_token
 
     async def aclose(self) -> None:
-        """Close the lifecycle, then wait so closing cannot drop queued pairs.
-
-        Once closed no new rotation starts: refresh and adopt raise
-        EngieBeClientClosedError. A rotation already recorded before the
-        close is still delivered here. A close called from inside the
-        delivery callback returns instead of waiting on the callback's own
-        task, and a delivery cancelled by someone else is not re-raised onto
-        the closer.
-        """
+        """Close the lifecycle, then wait so closing cannot drop queued pairs."""
         async with self._lock:
             self._closed = True
         if self._pending:
@@ -170,14 +158,7 @@ class TokenLifecycle:
         return f"Bearer {self._access_token}"
 
     async def adopt(self, access_token: str, refresh_token: str) -> None:
-        """Adopt a pair obtained by a completed auth flow and notify the consumer.
-
-        With an on_rotation callback set, the call returns only after the
-        callback persisted the pair. Callback errors are logged and never
-        raised. The callback runs outside the token lock, may re-enter, and
-        must not hang: it is awaited inline. Raises EngieBeClientClosedError
-        once the lifecycle is closed.
-        """
+        """Adopt a pair from a completed auth flow, returning after the consumer persisted it."""
         async with self._lock:
             if self._closed:
                 raise EngieBeClientClosedError(_CLOSED_MESSAGE)
@@ -185,16 +166,7 @@ class TokenLifecycle:
         await self._deliver_pending()
 
     async def refresh(self) -> tuple[str, str]:
-        """Refresh tokens. Returns (new_access_token, new_refresh_token).
-
-        A caller that waited on the lock while another caller rotated
-        receives that rotated pair without a second request. With an
-        on_rotation callback set, a call that rotated returns only after
-        the callback persisted the newest pair. Callback errors are logged and never
-        raised. The callback runs outside the token lock, may re-enter,
-        and must not hang: it is awaited inline. Raises
-        EngieBeClientClosedError once the lifecycle is closed.
-        """
+        """Refresh tokens, reusing a concurrent caller's rotation instead of a second request."""
         if not self._refresh_token:
             msg = "No refresh token available"
             raise EngieBeAuthenticationError(msg)
@@ -241,13 +213,7 @@ class TokenLifecycle:
         return self._delivery
 
     async def _deliver_pending(self) -> None:
-        """Deliver queued pairs, waiting until the consumer persisted the newest.
-
-        The drain runs in its own task, so cancelling the caller does not
-        stop the delivery of newer pairs. Every caller waits for it: a
-        concurrent refresher also returns only after the consumer's
-        callback persisted the newest pair.
-        """
+        """Deliver queued pairs from the drain task until the consumer persisted the newest."""
         if self._on_rotation is None:
             return
         if self._delivery is None or self._delivery.done():

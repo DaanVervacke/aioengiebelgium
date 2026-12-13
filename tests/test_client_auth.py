@@ -218,12 +218,7 @@ async def test_refresh_token_response_missing_tokens_raises_flow_error() -> None
 
 @pytest.mark.parametrize("status", [400, 403])
 async def test_refresh_invalid_grant_is_authentication_error(status: int) -> None:
-    """A burned refresh token (captured 403 invalid_grant) means re-authenticate.
-
-    The captured contract (tests/fixtures/token_invalid_grant.http) is a
-    token-endpoint 403 with an ``invalid_grant`` JSON body. Auth0 documents
-    400 for the same rejection, so both are pinned.
-    """
+    """A burned refresh token (403 invalid_grant) means re-authenticate, with 400 pinned too."""
     body = _capture_body("token_invalid_grant.http")
     with aioresponses() as m:
         m.post(_q(_TOKEN_URL), status=status, body=body, content_type="application/json")
@@ -859,8 +854,7 @@ def test_harvest_accepts_single_quoted_value_attributes() -> None:
 
 
 async def test_wrong_password_detected_before_state_extraction() -> None:
-    """The error marker is checked before extraction, so a re-render still carrying a
-    usable state is not mistaken for a successful login."""
+    """The error marker is checked before extraction, so a re-render with state is no success."""
     body = f'<span {_FIELD_ERROR_MARKER}>wrong</span><form action="/x?state=deadbeef01"></form>'
     with aioresponses() as m:
         m.get(_q(_AUTHORIZE_URL), body=_redirect_body(_OAUTH_STATE, "/u/login/identifier"))
@@ -1525,14 +1519,7 @@ async def test_reentrant_callback_does_not_deadlock() -> None:
 
 
 async def test_stale_rotation_delivery_dropped(caplog: pytest.LogCaptureFixture) -> None:
-    """A delivery superseded by newer rotations is dropped. The newest pair lands last.
-
-    The first rotation's delivery stalls (asyncio event) past two further
-    rotations, and every refresher waits for it: deliveries stay in
-    rotation order, the stalled one finishes first, the superseded middle
-    one never fires, and the newest pair is the last thing the consumer
-    observes, and an older pair never overwrites it.
-    """
+    """A delivery superseded by newer rotations is dropped, and the newest pair lands last."""
     deliveries: list[tuple[str, str]] = []
     first_delivery_started = asyncio.Event()
     release_first_delivery = asyncio.Event()
@@ -2008,10 +1995,7 @@ def _location_stub(path: str) -> str:
 
 
 async def test_authorize_state_read_from_location_header() -> None:
-    """Live Auth0 serves the authorize redirect as an anchor-less stub.
-
-    The continuation state comes from the Location header, not the body.
-    """
+    """Live Auth0 serves the authorize redirect as an anchor-less stub, state in Location header."""
     with aioresponses() as m:
         m.get(
             _q(_AUTHORIZE_URL),
@@ -2029,10 +2013,7 @@ async def test_authorize_state_read_from_location_header() -> None:
 
 
 async def test_full_flow_with_location_only_redirects() -> None:
-    """Every redirect stub carries its state in the Location header only.
-
-    The full login still completes.
-    """
+    """Every redirect stub carries its state in the Location header only, and login completes."""
     with aioresponses() as m:
         m.get(
             _q(_AUTHORIZE_URL),
