@@ -1,10 +1,10 @@
 """Data models for the parsed ENGIE API payloads and the EAN helpers."""
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 from zoneinfo import ZoneInfo
 
 from ._slotcodes import canonicalise_slot_code
@@ -30,6 +30,19 @@ def _require_aware(value: datetime) -> None:
     if value.tzinfo is None:
         msg = "timezone-aware datetimes required"
         raise EngieBeInvalidArgumentsError(msg)
+
+
+class _Interval(Protocol):
+    @property
+    def start(self) -> datetime: ...
+
+    @property
+    def end(self) -> datetime: ...
+
+
+def _covering[Item: _Interval](items: Iterable[Item], now: datetime) -> Item | None:
+    """Return the first item whose ``[start, end)`` interval covers ``now``."""
+    return next((item for item in items if item.start <= now < item.end), None)
 
 
 _HHMM_RE = re.compile(r"([0-9]{2}):([0-9]{2})(?::([0-9]{2}))?")
@@ -469,7 +482,7 @@ class EpexPayload:
     def slot_covering(self, now: datetime) -> EpexSlot | None:
         """Return the slot whose ``[start, end)`` interval covers ``now``, or ``None``."""
         _require_aware(now)
-        return next((slot for slot in self.slots if slot.start <= now < slot.end), None)
+        return _covering(self.slots, now)
 
     def next_slot_boundary(self, now: datetime) -> datetime | None:
         """Return the next instant at which the current EPEX slot changes."""
@@ -502,13 +515,12 @@ class HappyHourEvent:
 
     def is_active(self, now: datetime) -> bool:
         """Return True when ``now`` falls inside any happy-hour window."""
-        _require_aware(now)
-        return any(w.start <= now < w.end for w in self.windows)
+        return self.current_window(now) is not None
 
     def current_window(self, now: datetime) -> HappyHourWindow | None:
         """Return the window whose ``[start, end)`` interval covers ``now``, or ``None``."""
         _require_aware(now)
-        return next((w for w in self.windows if w.start <= now < w.end), None)
+        return _covering(self.windows, now)
 
     def next_window_boundary(self, now: datetime) -> datetime | None:
         """Return the next window boundary at which the happy-hour state flips."""
