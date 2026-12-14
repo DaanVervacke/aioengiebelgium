@@ -32,7 +32,7 @@ def _cancel_aimed_at_current_task() -> bool:
 
 
 async def _wait_for_delivery(delivery: asyncio.Task[None]) -> None:
-    """Wait for a delivery task without taking a cancel aimed at the delivery waiting on it."""
+    """Wait for a delivery task, shielding the caller from a cancel aimed at the delivery."""
     if asyncio.current_task() is delivery:
         return
     try:
