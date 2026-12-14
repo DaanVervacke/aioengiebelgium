@@ -56,7 +56,7 @@ _PRIMARY_FORM = 'data-form-primary="true"'
 _PICK_AUTHENTICATOR_FORM = "ulp-action-form-pick-authenticator"
 
 _FIELD_ERROR_MARKER = 'class="ulp-input-error-message"'
-_CAPTCHA_WIDGET_RE = re.compile(r"<div\b[^>]*\bdata-captcha-provider=", re.IGNORECASE)
+_CAPTCHA_WIDGET_RE = re.compile(r"<div\b[^>]*\sdata-captcha-provider=", re.IGNORECASE)
 
 _CAPTCHA_MESSAGE = (
     "The ENGIE login page requested a captcha, which this client cannot solve. "
@@ -269,6 +269,7 @@ class AuthFlow:
 
         error_inputs = _harvest_hidden_inputs(body)
         error_state = error_inputs.get("state")
+        _raise_for_captcha(body)
         if error_state == self._mfa_challenge_state or _FIELD_ERROR_MARKER in body:
             if error_inputs:
                 self._mfa_form_inputs = error_inputs
@@ -276,8 +277,6 @@ class AuthFlow:
                 self._mfa_challenge_state = error_state
             msg = "Invalid MFA code"
             raise EngieBeMfaError(msg)
-
-        _raise_for_captcha(body)
 
         if not _state_from_redirect(body, mfa_headers):
             _raise_for_non_auth_error(mfa_status)
@@ -287,6 +286,7 @@ class AuthFlow:
         _body, resp_headers = await _resume_authorization(
             self._session, self._login_state, timeout=self._timeout
         )
+        _raise_for_captcha(_body)
 
         location = resp_headers.get("Location", "")
         if not location.startswith(f"{REDIRECT_URI}?"):
@@ -395,6 +395,7 @@ async def start_auth_flow(
         {**password_inputs, "username": username, "password": password},
         timeout=timeout,
     )
+    _raise_for_captcha(body)
 
     if password_status >= HTTPStatus.INTERNAL_SERVER_ERROR:
         _LOGGER.debug(
@@ -415,6 +416,7 @@ async def start_auth_flow(
     _LOGGER.debug("auth step: password submitted")
 
     body, resume_headers = await _resume_authorization(session, login_state, timeout=timeout)
+    _raise_for_captcha(body)
     mfa_challenge_state = _state_from_redirect(body, resume_headers)
     if not mfa_challenge_state:
         msg = "Failed to extract MFA challenge state"

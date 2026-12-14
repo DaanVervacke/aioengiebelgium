@@ -266,6 +266,7 @@ Client errors derive from `EngieBeError`, which carries an optional HTTP
 | `EngieBeInvalidResponseError` | `EngieBeError` | A response below HTTP 400 that the client cannot use: a body that is not the expected JSON object, or a status outside 2xx from a call that expects no body. |
 | `EngieBeAuthenticationError` | `EngieBeError` | Authentication errors: bad credentials, no token held, an expired or rejected token, an ambiguous login response, or an MFA submit after the flow finished. |
 | `EngieBeMfaError` | `EngieBeAuthenticationError` | MFA-related errors, such as an invalid code. |
+| `EngieBeCaptchaRequiredError` | `EngieBeAuthenticationError` | The login page requested a captcha, which the client cannot solve. The IP address is likely flagged, so retry from another network. |
 
 Catch a subclass before its parent. Invalid arguments raise
 `EngieBeInvalidArgumentsError` before any request is sent:

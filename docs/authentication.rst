@@ -33,7 +33,10 @@ raises :class:`~aioengiebelgium.EngieBeAuthenticationError`. Call
 ``async_abort`` to give up. It closes the login session if the flow created
 it. Use the flow as ``async with flow:`` to call ``async_abort`` when the
 block exits, including on cancellation. Bad credentials or an expired token raise
-:class:`~aioengiebelgium.EngieBeAuthenticationError`. A page or response the
+:class:`~aioengiebelgium.EngieBeAuthenticationError`. A captcha on a login
+page raises :class:`~aioengiebelgium.EngieBeCaptchaRequiredError`: ENGIE
+flags the connecting IP address, so retry the login from another network.
+A page or response the
 flow cannot follow raises
 :class:`~aioengiebelgium.EngieBeAuthFlowError`, a communication error: the
 failure is server-side or transient, so retry the flow instead of asking
