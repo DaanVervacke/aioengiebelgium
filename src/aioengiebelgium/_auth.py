@@ -59,7 +59,7 @@ _FIELD_ERROR_MARKER = 'class="ulp-input-error-message"'
 _CAPTCHA_WIDGET_RE = re.compile(r"<div\b[^>]*\sdata-captcha-provider=", re.IGNORECASE)
 
 _CAPTCHA_MESSAGE = (
-    "The ENGIE login page requested a captcha, which this client cannot solve. "
+    "A page in the ENGIE login flow requested a captcha, which this client cannot solve. "
     "The IP address is likely flagged, retry from another network"
 )
 
@@ -267,9 +267,9 @@ class AuthFlow:
         )
         _LOGGER.debug("auth step: MFA code submitted (%s)", self._mfa_method.value)
 
+        _raise_for_captcha(body)
         error_inputs = _harvest_hidden_inputs(body)
         error_state = error_inputs.get("state")
-        _raise_for_captcha(body)
         if error_state == self._mfa_challenge_state or _FIELD_ERROR_MARKER in body:
             if error_inputs:
                 self._mfa_form_inputs = error_inputs
@@ -283,10 +283,10 @@ class AuthFlow:
             msg = "MFA submission returned an unrecognized page (no continuation state)"
             raise EngieBeAuthFlowError(msg)
 
-        _body, resp_headers = await _resume_authorization(
+        body, resp_headers = await _resume_authorization(
             self._session, self._login_state, timeout=self._timeout
         )
-        _raise_for_captcha(_body)
+        _raise_for_captcha(body)
 
         location = resp_headers.get("Location", "")
         if not location.startswith(f"{REDIRECT_URI}?"):

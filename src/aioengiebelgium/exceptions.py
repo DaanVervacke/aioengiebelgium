@@ -39,7 +39,7 @@ class EngieBeMfaError(EngieBeAuthenticationError):
 
 
 class EngieBeCaptchaRequiredError(EngieBeAuthenticationError):
-    """The login page carries a captcha, so this network cannot log in."""
+    """A page in the login flow carries a captcha, so this network cannot log in."""
 
 
 class EngieBeAuthFlowError(EngieBeCommunicationError):

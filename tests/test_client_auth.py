@@ -796,9 +796,26 @@ async def test_submit_mfa_captcha_page_raises_captcha_error() -> None:
             await flow.async_submit_mfa("123456")
 
 
+async def test_submit_mfa_resume_page_captcha_raises_captcha_error() -> None:
+    """A captcha served by authorize/resume after the code submission is detected too."""
+    with aioresponses() as m:
+        _register_credentials_phase(m)
+        m.post(
+            _q(_mfa_submit_url(MfaMethod.SMS)),
+            body=_redirect_body("postmfastate", "/authorize/resume"),
+        )
+        m.get(_q(_RESUME_URL), body=_html_fixture("auth_page_captcha.html"))
+
+        client = EngieBeClient()
+        flow = await _start_flow(client)
+        with pytest.raises(EngieBeCaptchaRequiredError, match="captcha"):
+            await flow.async_submit_mfa("123456")
+
+
 def test_captcha_marker_matches_widget_element_not_bundle_strings() -> None:
     """The widget regex never matches the captcha strings the Auth0 bundle always carries."""
     assert _CAPTCHA_WIDGET_RE.search(_html_fixture("auth_page_captcha.html"))
+    assert not _CAPTCHA_WIDGET_RE.search('<div foo-data-captcha-provider="auth0_v2"></div>')
     clean_pages = (
         "auth_page_identifier.html",
         "auth_page_identifier_entity_encoded.html",
