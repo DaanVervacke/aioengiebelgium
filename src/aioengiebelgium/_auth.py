@@ -27,6 +27,7 @@ from .const import (
 from .exceptions import (
     EngieBeAuthenticationError,
     EngieBeAuthFlowError,
+    EngieBeCaptchaRequiredError,
     EngieBeMfaError,
     _api_error_for,
 )
@@ -55,6 +56,12 @@ _PRIMARY_FORM = 'data-form-primary="true"'
 _PICK_AUTHENTICATOR_FORM = "ulp-action-form-pick-authenticator"
 
 _FIELD_ERROR_MARKER = 'class="ulp-input-error-message"'
+_CAPTCHA_WIDGET_RE = re.compile(r"<div\b[^>]*\bdata-captcha-provider=", re.IGNORECASE)
+
+_CAPTCHA_MESSAGE = (
+    "The ENGIE login page requested a captcha, which this client cannot solve. "
+    "The IP address is likely flagged, retry from another network"
+)
 
 
 def _base64url(data: bytes) -> str:
@@ -270,6 +277,8 @@ class AuthFlow:
             msg = "Invalid MFA code"
             raise EngieBeMfaError(msg)
 
+        _raise_for_captcha(body)
+
         if not _state_from_redirect(body, mfa_headers):
             _raise_for_non_auth_error(mfa_status)
             msg = "MFA submission returned an unrecognized page (no continuation state)"
@@ -360,6 +369,7 @@ async def start_auth_flow(
     identifier_body, _ = await _auth_request(
         session, "GET", "/u/login/identifier", authorize_state, timeout=timeout
     )
+    _raise_for_captcha(identifier_body)
     identifier_inputs = _harvest_hidden_inputs(identifier_body)
 
     await _auth_request(
@@ -375,6 +385,7 @@ async def start_auth_flow(
     password_body, _ = await _auth_request(
         session, "GET", "/u/login/password", authorize_state, timeout=timeout
     )
+    _raise_for_captcha(password_body)
     password_inputs = _harvest_hidden_inputs(password_body)
 
     body, password_headers, password_status = await _form_post(
@@ -435,6 +446,12 @@ def _raise_for_non_auth_error(status: int) -> None:
         raise _api_error_for(status)
 
 
+def _raise_for_captcha(body: str) -> None:
+    """Raise EngieBeCaptchaRequiredError when the page carries a captcha widget element."""
+    if _CAPTCHA_WIDGET_RE.search(body):
+        raise EngieBeCaptchaRequiredError(_CAPTCHA_MESSAGE)
+
+
 async def _prime_mfa_challenge(
     session: aiohttp.ClientSession,
     challenge_state: str,
@@ -454,6 +471,7 @@ async def _prime_mfa_challenge(
             )
         case MfaMethod.EMAIL:
             body = await _switch_to_email_mfa(session, challenge_state, timeout=timeout)
+    _raise_for_captcha(body)
     return _harvest_hidden_inputs(body)
 
 

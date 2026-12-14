@@ -18,6 +18,7 @@ from aioresponses.core import RequestCall
 import aioengiebelgium
 from aioengiebelgium import _auth, _tokens
 from aioengiebelgium._auth import (
+    _CAPTCHA_WIDGET_RE,
     _FIELD_ERROR_MARKER,
     AuthFlow,
     _base64url,
@@ -38,6 +39,7 @@ from aioengiebelgium.const import (
 from aioengiebelgium.exceptions import (
     EngieBeAuthenticationError,
     EngieBeAuthFlowError,
+    EngieBeCaptchaRequiredError,
     EngieBeClientClosedError,
     EngieBeCommunicationError,
     EngieBeError,
@@ -711,6 +713,50 @@ async def test_start_authentication_finishing_after_close_aborts_its_session(
             await _start_flow(client)
 
     assert created_sessions[0].closed
+
+
+async def test_start_authentication_captcha_on_identifier_page_aborts_before_credentials() -> None:
+    """A flagged IP renders the identifier page with a captcha, so the flow stops there."""
+    with aioresponses() as m:
+        m.get(_q(_AUTHORIZE_URL), body=_redirect_body(_OAUTH_STATE, "/u/login/identifier"))
+        m.get(_q(_LOGIN_IDENTIFIER_URL), body=_html_fixture("auth_page_captcha.html"))
+
+        client = EngieBeClient()
+        with pytest.raises(EngieBeCaptchaRequiredError, match="captcha"):
+            await client.async_start_authentication(_USERNAME, _PASSWORD)
+
+    assert not _recorded(m, "POST", "/u/login/identifier")
+    assert not _recorded(m, "POST", "/u/login/password")
+
+
+async def test_start_authentication_captcha_on_password_page_aborts_before_post() -> None:
+    """A captcha that first appears on the password page stops the flow before the POST."""
+    with aioresponses() as m:
+        m.get(_q(_AUTHORIZE_URL), body=_redirect_body(_OAUTH_STATE, "/u/login/identifier"))
+        m.get(_q(_LOGIN_IDENTIFIER_URL), body=_html_fixture("auth_page_identifier.html"))
+        m.post(_q(_LOGIN_IDENTIFIER_URL), body=_redirect_body(_OAUTH_STATE, "/u/login/password"))
+        m.get(_q(_LOGIN_PASSWORD_URL), body=_html_fixture("auth_page_captcha.html"))
+
+        client = EngieBeClient()
+        with pytest.raises(EngieBeCaptchaRequiredError, match="captcha"):
+            await client.async_start_authentication(_USERNAME, _PASSWORD)
+
+    assert not _recorded(m, "POST", "/u/login/password")
+
+
+def test_captcha_marker_matches_widget_element_not_bundle_strings() -> None:
+    """The widget regex never matches the captcha strings the Auth0 bundle always carries."""
+    assert _CAPTCHA_WIDGET_RE.search(_html_fixture("auth_page_captcha.html"))
+    clean_pages = (
+        "auth_page_identifier.html",
+        "auth_page_identifier_entity_encoded.html",
+        "auth_page_password.html",
+        "auth_wrong_password.html",
+        "auth_wrong_mfa_code.html",
+        "auth_page_mfa_sms.html",
+    )
+    for name in clean_pages:
+        assert not _CAPTCHA_WIDGET_RE.search(_html_fixture(name)), name
 
 
 async def test_start_authentication_missing_login_state_raises() -> None:

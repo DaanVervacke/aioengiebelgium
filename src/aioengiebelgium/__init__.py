@@ -53,6 +53,7 @@ from .evaluation import (
 from .exceptions import (
     EngieBeAuthenticationError,
     EngieBeAuthFlowError,
+    EngieBeCaptchaRequiredError,
     EngieBeClientClosedError,
     EngieBeCommunicationError,
     EngieBeEpexNotPublishedError,
@@ -255,6 +256,7 @@ __all__ = [
     "EnergyScoreQuestionAnswer",
     "EngieBeAuthFlowError",
     "EngieBeAuthenticationError",
+    "EngieBeCaptchaRequiredError",
     "EngieBeClient",
     "EngieBeClientClosedError",
     "EngieBeCommunicationError",

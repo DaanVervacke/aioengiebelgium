@@ -7,6 +7,7 @@ import pytest
 from aioengiebelgium.exceptions import (
     EngieBeAuthenticationError,
     EngieBeAuthFlowError,
+    EngieBeCaptchaRequiredError,
     EngieBeClientClosedError,
     EngieBeCommunicationError,
     EngieBeEpexNotPublishedError,
@@ -55,6 +56,12 @@ def test_authentication_handler_catches_mfa_error() -> None:
         raise EngieBeMfaError(msg)
 
 
+def test_authentication_handler_catches_captcha_required() -> None:
+    msg = "captcha requested"
+    with pytest.raises(EngieBeAuthenticationError):
+        raise EngieBeCaptchaRequiredError(msg)
+
+
 def test_auth_flow_error_is_a_communication_error() -> None:
     err = EngieBeAuthFlowError("unrecognized page")
     assert isinstance(err, EngieBeCommunicationError)
@@ -87,6 +94,7 @@ def test_invalid_arguments_error_never_means_an_api_failure() -> None:
     [
         EngieBeAuthFlowError,
         EngieBeAuthenticationError,
+        EngieBeCaptchaRequiredError,
         EngieBeClientClosedError,
         EngieBeCommunicationError,
         EngieBeEpexNotPublishedError,
