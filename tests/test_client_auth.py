@@ -54,6 +54,7 @@ from tests.conftest import (
     _LOGIN_PASSWORD_URL,
     _LOGIN_STATE,
     _MFA_EMAIL_URL,
+    _MFA_LOGIN_OPTIONS_URL,
     _MFA_SMS_URL,
     _MFA_STATE,
     _OAUTH_STATE,
@@ -817,6 +818,28 @@ async def test_start_authentication_captcha_on_email_challenge_page_raises_captc
     """A captcha on the email challenge page, reached through the switch chain, is detected."""
     with aioresponses() as m:
         m.get(_q(_MFA_EMAIL_URL), body=_html_fixture("auth_page_captcha.html"))
+        _register_credentials_phase(m, mfa=MfaMethod.EMAIL)
+
+        client = EngieBeClient()
+        with pytest.raises(EngieBeCaptchaRequiredError, match="captcha"):
+            await _start_flow(client, mfa=MfaMethod.EMAIL)
+
+
+@pytest.mark.parametrize(
+    ("method", "url"),
+    [
+        pytest.param("GET", _AUTHORIZE_URL, id="authorize-page"),
+        pytest.param("POST", _LOGIN_IDENTIFIER_URL, id="identifier-post"),
+        pytest.param("GET", _MFA_SMS_URL, id="email-switch-sms-page"),
+        pytest.param("POST", _MFA_SMS_URL, id="email-switch-pick-post"),
+        pytest.param("GET", _MFA_LOGIN_OPTIONS_URL, id="email-switch-options-page"),
+        pytest.param("POST", _MFA_LOGIN_OPTIONS_URL, id="email-switch-options-post"),
+    ],
+)
+async def test_captcha_on_any_single_flow_page_raises_captcha_error(method: str, url: str) -> None:
+    """A captcha served by any one page the login flow fetches raises the captcha error."""
+    with aioresponses() as m:
+        getattr(m, method.lower())(_q(url), body=_html_fixture("auth_page_captcha.html"))
         _register_credentials_phase(m, mfa=MfaMethod.EMAIL)
 
         client = EngieBeClient()

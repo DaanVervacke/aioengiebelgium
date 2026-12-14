@@ -504,7 +504,7 @@ async def _switch_to_email_mfa(
     *,
     timeout: float = DEFAULT_TIMEOUT,  # noqa: ASYNC109
 ) -> str:
-    """Switch MFA method to email and return the email-challenge page body for input harvest."""
+    """Switch MFA method to email, returning the body for the caller to captcha-check."""
     sms_body, _ = await _auth_request(
         session, "GET", "/u/mfa-sms-challenge", challenge_state, timeout=timeout
     )
