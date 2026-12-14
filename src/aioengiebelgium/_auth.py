@@ -360,6 +360,7 @@ async def start_auth_flow(
         headers=_BROWSER_HEADERS,
         timeout=timeout,
     )
+    _raise_for_captcha(body)
     authorize_state = _state_from_redirect(body, authorize_headers)
     if not authorize_state:
         msg = "Failed to extract authorize state from response"
@@ -372,7 +373,7 @@ async def start_auth_flow(
     _raise_for_captcha(identifier_body)
     identifier_inputs = _harvest_hidden_inputs(identifier_body)
 
-    await _auth_request(
+    identifier_post_body, _ = await _auth_request(
         session,
         "POST",
         "/u/login/identifier",
@@ -380,6 +381,7 @@ async def start_auth_flow(
         data={**identifier_inputs, "username": username},
         timeout=timeout,
     )
+    _raise_for_captcha(identifier_post_body)
     _LOGGER.debug("auth step: username submitted")
 
     password_body, _ = await _auth_request(
@@ -506,8 +508,9 @@ async def _switch_to_email_mfa(
     sms_body, _ = await _auth_request(
         session, "GET", "/u/mfa-sms-challenge", challenge_state, timeout=timeout
     )
+    _raise_for_captcha(sms_body)
     pick_inputs = _harvest_hidden_inputs(sms_body, form_marker=_PICK_AUTHENTICATOR_FORM)
-    await _auth_request(
+    pick_post_body, _ = await _auth_request(
         session,
         "POST",
         "/u/mfa-sms-challenge",
@@ -515,11 +518,13 @@ async def _switch_to_email_mfa(
         data={**pick_inputs, "action": "pick-authenticator"},
         timeout=timeout,
     )
+    _raise_for_captcha(pick_post_body)
     options_body, _ = await _auth_request(
         session, "GET", "/u/mfa-login-options", challenge_state, timeout=timeout
     )
+    _raise_for_captcha(options_body)
     options_inputs = _harvest_hidden_inputs(options_body)
-    await _auth_request(
+    options_post_body, _ = await _auth_request(
         session,
         "POST",
         "/u/mfa-login-options",
@@ -527,6 +532,7 @@ async def _switch_to_email_mfa(
         data={**options_inputs, "action": "email::1"},
         timeout=timeout,
     )
+    _raise_for_captcha(options_post_body)
     email_body, _ = await _auth_request(
         session, "GET", "/u/mfa-email-challenge", challenge_state, timeout=timeout
     )

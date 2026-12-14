@@ -53,6 +53,7 @@ from tests.conftest import (
     _LOGIN_IDENTIFIER_URL,
     _LOGIN_PASSWORD_URL,
     _LOGIN_STATE,
+    _MFA_EMAIL_URL,
     _MFA_SMS_URL,
     _MFA_STATE,
     _OAUTH_STATE,
@@ -812,8 +813,19 @@ async def test_submit_mfa_resume_page_captcha_raises_captcha_error() -> None:
             await flow.async_submit_mfa("123456")
 
 
+async def test_start_authentication_captcha_on_email_challenge_page_raises_captcha_error() -> None:
+    """A captcha on the email challenge page, reached through the switch chain, is detected."""
+    with aioresponses() as m:
+        m.get(_q(_MFA_EMAIL_URL), body=_html_fixture("auth_page_captcha.html"))
+        _register_credentials_phase(m, mfa=MfaMethod.EMAIL)
+
+        client = EngieBeClient()
+        with pytest.raises(EngieBeCaptchaRequiredError, match="captcha"):
+            await _start_flow(client, mfa=MfaMethod.EMAIL)
+
+
 def test_captcha_marker_matches_widget_element_not_bundle_strings() -> None:
-    """The widget regex never matches the captcha strings the Auth0 bundle always carries."""
+    """The widget regex matches a real widget element only, never bundle strings or lookalikes."""
     assert _CAPTCHA_WIDGET_RE.search(_html_fixture("auth_page_captcha.html"))
     assert not _CAPTCHA_WIDGET_RE.search('<div foo-data-captcha-provider="auth0_v2"></div>')
     clean_pages = (
