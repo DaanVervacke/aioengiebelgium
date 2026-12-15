@@ -38,6 +38,10 @@ class EngieBeMfaError(EngieBeAuthenticationError):
     """MFA-related errors (invalid code)."""
 
 
+class EngieBeCaptchaRequiredError(EngieBeAuthenticationError):
+    """A page in the login flow carries a captcha, so this network cannot log in."""
+
+
 class EngieBeAuthFlowError(EngieBeCommunicationError):
     """The auth machinery could not follow the responses the server returned. Retry the flow."""
 

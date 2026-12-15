@@ -637,6 +637,10 @@ catches it:
    :members:
    :show-inheritance:
 
+.. autoclass:: aioengiebelgium.EngieBeCaptchaRequiredError
+   :members:
+   :show-inheritance:
+
 .. autoclass:: aioengiebelgium.EngieBeAuthFlowError
    :members:
    :show-inheritance:

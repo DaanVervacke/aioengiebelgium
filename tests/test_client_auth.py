@@ -18,6 +18,7 @@ from aioresponses.core import RequestCall
 import aioengiebelgium
 from aioengiebelgium import _auth, _tokens
 from aioengiebelgium._auth import (
+    _CAPTCHA_WIDGET_RE,
     _FIELD_ERROR_MARKER,
     AuthFlow,
     _base64url,
@@ -38,6 +39,7 @@ from aioengiebelgium.const import (
 from aioengiebelgium.exceptions import (
     EngieBeAuthenticationError,
     EngieBeAuthFlowError,
+    EngieBeCaptchaRequiredError,
     EngieBeClientClosedError,
     EngieBeCommunicationError,
     EngieBeError,
@@ -51,6 +53,8 @@ from tests.conftest import (
     _LOGIN_IDENTIFIER_URL,
     _LOGIN_PASSWORD_URL,
     _LOGIN_STATE,
+    _MFA_EMAIL_URL,
+    _MFA_LOGIN_OPTIONS_URL,
     _MFA_SMS_URL,
     _MFA_STATE,
     _OAUTH_STATE,
@@ -711,6 +715,152 @@ async def test_start_authentication_finishing_after_close_aborts_its_session(
             await _start_flow(client)
 
     assert created_sessions[0].closed
+
+
+async def test_start_authentication_captcha_on_identifier_page_aborts_before_credentials() -> None:
+    """A flagged IP renders the identifier page with a captcha, so the flow stops there."""
+    with aioresponses() as m:
+        m.get(_q(_AUTHORIZE_URL), body=_redirect_body(_OAUTH_STATE, "/u/login/identifier"))
+        m.get(_q(_LOGIN_IDENTIFIER_URL), body=_html_fixture("auth_page_captcha.html"))
+
+        client = EngieBeClient()
+        with pytest.raises(EngieBeCaptchaRequiredError, match="captcha"):
+            await client.async_start_authentication(_USERNAME, _PASSWORD)
+
+    assert not _recorded(m, "POST", "/u/login/identifier")
+    assert not _recorded(m, "POST", "/u/login/password")
+
+
+async def test_start_authentication_captcha_on_password_page_aborts_before_post() -> None:
+    """A captcha that first appears on the password page stops the flow before the POST."""
+    with aioresponses() as m:
+        m.get(_q(_AUTHORIZE_URL), body=_redirect_body(_OAUTH_STATE, "/u/login/identifier"))
+        m.get(_q(_LOGIN_IDENTIFIER_URL), body=_html_fixture("auth_page_identifier.html"))
+        m.post(_q(_LOGIN_IDENTIFIER_URL), body=_redirect_body(_OAUTH_STATE, "/u/login/password"))
+        m.get(_q(_LOGIN_PASSWORD_URL), body=_html_fixture("auth_page_captcha.html"))
+
+        client = EngieBeClient()
+        with pytest.raises(EngieBeCaptchaRequiredError, match="captcha"):
+            await client.async_start_authentication(_USERNAME, _PASSWORD)
+
+    assert not _recorded(m, "POST", "/u/login/password")
+
+
+async def test_start_authentication_captcha_on_password_post_raises_captcha_error() -> None:
+    """A captcha page rendered by the password POST maps to the captcha error, not a flow error."""
+    with aioresponses() as m:
+        m.get(_q(_AUTHORIZE_URL), body=_redirect_body(_OAUTH_STATE, "/u/login/identifier"))
+        m.get(_q(_LOGIN_IDENTIFIER_URL), body=_html_fixture("auth_page_identifier.html"))
+        m.post(_q(_LOGIN_IDENTIFIER_URL), body=_redirect_body(_OAUTH_STATE, "/u/login/password"))
+        m.get(_q(_LOGIN_PASSWORD_URL), body=_html_fixture("auth_page_password.html"))
+        m.post(_q(_LOGIN_PASSWORD_URL), status=400, body=_html_fixture("auth_page_captcha.html"))
+
+        client = EngieBeClient()
+        with pytest.raises(EngieBeCaptchaRequiredError, match="captcha"):
+            await client.async_start_authentication(_USERNAME, _PASSWORD)
+
+
+async def test_start_authentication_captcha_on_resume_page_raises_captcha_error() -> None:
+    """A captcha page served by authorize/resume after the password POST is detected too."""
+    with aioresponses() as m:
+        m.get(_q(_AUTHORIZE_URL), body=_redirect_body(_OAUTH_STATE, "/u/login/identifier"))
+        m.get(_q(_LOGIN_IDENTIFIER_URL), body=_html_fixture("auth_page_identifier.html"))
+        m.post(_q(_LOGIN_IDENTIFIER_URL), body=_redirect_body(_OAUTH_STATE, "/u/login/password"))
+        m.get(_q(_LOGIN_PASSWORD_URL), body=_html_fixture("auth_page_password.html"))
+        m.post(_q(_LOGIN_PASSWORD_URL), body=_redirect_body(_LOGIN_STATE, "/authorize/resume"))
+        m.get(_q(_RESUME_URL), body=_html_fixture("auth_page_captcha.html"))
+
+        client = EngieBeClient()
+        with pytest.raises(EngieBeCaptchaRequiredError, match="captcha"):
+            await client.async_start_authentication(_USERNAME, _PASSWORD)
+
+
+async def test_start_authentication_captcha_on_mfa_challenge_page_raises_captcha_error() -> None:
+    """A captcha on the MFA challenge page stops the flow before the code is ever requested."""
+    with aioresponses() as m:
+        m.get(_q(_MFA_SMS_URL), body=_html_fixture("auth_page_captcha.html"))
+        _register_credentials_phase(m)
+
+        client = EngieBeClient()
+        with pytest.raises(EngieBeCaptchaRequiredError, match="captcha"):
+            await _start_flow(client)
+
+
+async def test_submit_mfa_captcha_page_raises_captcha_error() -> None:
+    """A captcha re-rendered on code submission beats the invalid-code heuristic."""
+    with aioresponses() as m:
+        _register_credentials_phase(m)
+        m.post(_q(_mfa_submit_url(MfaMethod.SMS)), body=_html_fixture("auth_page_captcha.html"))
+
+        client = EngieBeClient()
+        flow = await _start_flow(client)
+        with pytest.raises(EngieBeCaptchaRequiredError, match="captcha"):
+            await flow.async_submit_mfa("123456")
+
+
+async def test_submit_mfa_resume_page_captcha_raises_captcha_error() -> None:
+    """A captcha served by authorize/resume after the code submission is detected too."""
+    with aioresponses() as m:
+        _register_credentials_phase(m)
+        m.post(
+            _q(_mfa_submit_url(MfaMethod.SMS)),
+            body=_redirect_body("postmfastate", "/authorize/resume"),
+        )
+        m.get(_q(_RESUME_URL), body=_html_fixture("auth_page_captcha.html"))
+
+        client = EngieBeClient()
+        flow = await _start_flow(client)
+        with pytest.raises(EngieBeCaptchaRequiredError, match="captcha"):
+            await flow.async_submit_mfa("123456")
+
+
+async def test_start_authentication_captcha_on_email_challenge_page_raises_captcha_error() -> None:
+    """A captcha on the email challenge page, reached through the switch chain, is detected."""
+    with aioresponses() as m:
+        m.get(_q(_MFA_EMAIL_URL), body=_html_fixture("auth_page_captcha.html"))
+        _register_credentials_phase(m, mfa=MfaMethod.EMAIL)
+
+        client = EngieBeClient()
+        with pytest.raises(EngieBeCaptchaRequiredError, match="captcha"):
+            await _start_flow(client, mfa=MfaMethod.EMAIL)
+
+
+@pytest.mark.parametrize(
+    ("method", "url"),
+    [
+        pytest.param("GET", _AUTHORIZE_URL, id="authorize-page"),
+        pytest.param("POST", _LOGIN_IDENTIFIER_URL, id="identifier-post"),
+        pytest.param("GET", _MFA_SMS_URL, id="email-switch-sms-page"),
+        pytest.param("POST", _MFA_SMS_URL, id="email-switch-pick-post"),
+        pytest.param("GET", _MFA_LOGIN_OPTIONS_URL, id="email-switch-options-page"),
+        pytest.param("POST", _MFA_LOGIN_OPTIONS_URL, id="email-switch-options-post"),
+    ],
+)
+async def test_captcha_on_any_single_flow_page_raises_captcha_error(method: str, url: str) -> None:
+    """A captcha served by any one page the login flow fetches raises the captcha error."""
+    with aioresponses() as m:
+        getattr(m, method.lower())(_q(url), body=_html_fixture("auth_page_captcha.html"))
+        _register_credentials_phase(m, mfa=MfaMethod.EMAIL)
+
+        client = EngieBeClient()
+        with pytest.raises(EngieBeCaptchaRequiredError, match="captcha"):
+            await _start_flow(client, mfa=MfaMethod.EMAIL)
+
+
+def test_captcha_marker_matches_widget_element_not_bundle_strings() -> None:
+    """The widget regex matches a real widget element only, never bundle strings or lookalikes."""
+    assert _CAPTCHA_WIDGET_RE.search(_html_fixture("auth_page_captcha.html"))
+    assert not _CAPTCHA_WIDGET_RE.search('<div foo-data-captcha-provider="auth0_v2"></div>')
+    clean_pages = (
+        "auth_page_identifier.html",
+        "auth_page_identifier_entity_encoded.html",
+        "auth_page_password.html",
+        "auth_wrong_password.html",
+        "auth_wrong_mfa_code.html",
+        "auth_page_mfa_sms.html",
+    )
+    for name in clean_pages:
+        assert not _CAPTCHA_WIDGET_RE.search(_html_fixture(name)), name
 
 
 async def test_start_authentication_missing_login_state_raises() -> None:

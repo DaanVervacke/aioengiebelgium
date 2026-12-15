@@ -27,6 +27,7 @@ from .const import (
 from .exceptions import (
     EngieBeAuthenticationError,
     EngieBeAuthFlowError,
+    EngieBeCaptchaRequiredError,
     EngieBeMfaError,
     _api_error_for,
 )
@@ -55,6 +56,12 @@ _PRIMARY_FORM = 'data-form-primary="true"'
 _PICK_AUTHENTICATOR_FORM = "ulp-action-form-pick-authenticator"
 
 _FIELD_ERROR_MARKER = 'class="ulp-input-error-message"'
+_CAPTCHA_WIDGET_RE = re.compile(r"<div\b[^>]*\sdata-captcha-provider=", re.IGNORECASE)
+
+_CAPTCHA_MESSAGE = (
+    "A page in the ENGIE login flow requested a captcha, which this client cannot solve. "
+    "The IP address is likely flagged, retry from another network"
+)
 
 
 def _base64url(data: bytes) -> str:
@@ -260,6 +267,7 @@ class AuthFlow:
         )
         _LOGGER.debug("auth step: MFA code submitted (%s)", self._mfa_method.value)
 
+        _raise_for_captcha(body)
         error_inputs = _harvest_hidden_inputs(body)
         error_state = error_inputs.get("state")
         if error_state == self._mfa_challenge_state or _FIELD_ERROR_MARKER in body:
@@ -275,9 +283,10 @@ class AuthFlow:
             msg = "MFA submission returned an unrecognized page (no continuation state)"
             raise EngieBeAuthFlowError(msg)
 
-        _body, resp_headers = await _resume_authorization(
+        body, resp_headers = await _resume_authorization(
             self._session, self._login_state, timeout=self._timeout
         )
+        _raise_for_captcha(body)
 
         location = resp_headers.get("Location", "")
         if not location.startswith(f"{REDIRECT_URI}?"):
@@ -351,6 +360,7 @@ async def start_auth_flow(
         headers=_BROWSER_HEADERS,
         timeout=timeout,
     )
+    _raise_for_captcha(body)
     authorize_state = _state_from_redirect(body, authorize_headers)
     if not authorize_state:
         msg = "Failed to extract authorize state from response"
@@ -360,9 +370,10 @@ async def start_auth_flow(
     identifier_body, _ = await _auth_request(
         session, "GET", "/u/login/identifier", authorize_state, timeout=timeout
     )
+    _raise_for_captcha(identifier_body)
     identifier_inputs = _harvest_hidden_inputs(identifier_body)
 
-    await _auth_request(
+    identifier_post_body, _ = await _auth_request(
         session,
         "POST",
         "/u/login/identifier",
@@ -370,11 +381,13 @@ async def start_auth_flow(
         data={**identifier_inputs, "username": username},
         timeout=timeout,
     )
+    _raise_for_captcha(identifier_post_body)
     _LOGGER.debug("auth step: username submitted")
 
     password_body, _ = await _auth_request(
         session, "GET", "/u/login/password", authorize_state, timeout=timeout
     )
+    _raise_for_captcha(password_body)
     password_inputs = _harvest_hidden_inputs(password_body)
 
     body, password_headers, password_status = await _form_post(
@@ -384,6 +397,7 @@ async def start_auth_flow(
         {**password_inputs, "username": username, "password": password},
         timeout=timeout,
     )
+    _raise_for_captcha(body)
 
     if password_status >= HTTPStatus.INTERNAL_SERVER_ERROR:
         _LOGGER.debug(
@@ -404,6 +418,7 @@ async def start_auth_flow(
     _LOGGER.debug("auth step: password submitted")
 
     body, resume_headers = await _resume_authorization(session, login_state, timeout=timeout)
+    _raise_for_captcha(body)
     mfa_challenge_state = _state_from_redirect(body, resume_headers)
     if not mfa_challenge_state:
         msg = "Failed to extract MFA challenge state"
@@ -435,6 +450,12 @@ def _raise_for_non_auth_error(status: int) -> None:
         raise _api_error_for(status)
 
 
+def _raise_for_captcha(body: str) -> None:
+    """Raise EngieBeCaptchaRequiredError when the page carries a captcha widget element."""
+    if _CAPTCHA_WIDGET_RE.search(body):
+        raise EngieBeCaptchaRequiredError(_CAPTCHA_MESSAGE)
+
+
 async def _prime_mfa_challenge(
     session: aiohttp.ClientSession,
     challenge_state: str,
@@ -454,6 +475,7 @@ async def _prime_mfa_challenge(
             )
         case MfaMethod.EMAIL:
             body = await _switch_to_email_mfa(session, challenge_state, timeout=timeout)
+    _raise_for_captcha(body)
     return _harvest_hidden_inputs(body)
 
 
@@ -482,12 +504,13 @@ async def _switch_to_email_mfa(
     *,
     timeout: float = DEFAULT_TIMEOUT,  # noqa: ASYNC109
 ) -> str:
-    """Switch MFA method to email and return the email-challenge page body for input harvest."""
+    """Switch MFA method to email, returning the body for the caller to captcha-check."""
     sms_body, _ = await _auth_request(
         session, "GET", "/u/mfa-sms-challenge", challenge_state, timeout=timeout
     )
+    _raise_for_captcha(sms_body)
     pick_inputs = _harvest_hidden_inputs(sms_body, form_marker=_PICK_AUTHENTICATOR_FORM)
-    await _auth_request(
+    pick_post_body, _ = await _auth_request(
         session,
         "POST",
         "/u/mfa-sms-challenge",
@@ -495,11 +518,13 @@ async def _switch_to_email_mfa(
         data={**pick_inputs, "action": "pick-authenticator"},
         timeout=timeout,
     )
+    _raise_for_captcha(pick_post_body)
     options_body, _ = await _auth_request(
         session, "GET", "/u/mfa-login-options", challenge_state, timeout=timeout
     )
+    _raise_for_captcha(options_body)
     options_inputs = _harvest_hidden_inputs(options_body)
-    await _auth_request(
+    options_post_body, _ = await _auth_request(
         session,
         "POST",
         "/u/mfa-login-options",
@@ -507,6 +532,7 @@ async def _switch_to_email_mfa(
         data={**options_inputs, "action": "email::1"},
         timeout=timeout,
     )
+    _raise_for_captcha(options_post_body)
     email_body, _ = await _auth_request(
         session, "GET", "/u/mfa-email-challenge", challenge_state, timeout=timeout
     )
