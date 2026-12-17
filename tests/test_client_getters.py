@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import inspect
 import json
 import re
 from collections.abc import Awaitable, Callable
@@ -2125,15 +2126,68 @@ async def test_update_session_charge_settings_converts_to_utc_and_sends_json(
                 _VEHICLE_ID,
                 departure_time_override=departure.astimezone(brussels),
                 target_battery_level=100,
-                direct=True,
+                direct=False,
             )
         ((_, (request,)),) = m.requests.items()
     assert request.kwargs["json"] == {
         "departureTimeOverride": departure.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "targetBatteryLevel": 100,
-        "direct": True,
+        "direct": False,
     }
     assert request.kwargs["headers"]["Content-Type"] == "application/json"
+
+
+def test_update_session_charge_settings_requires_departure_argument() -> None:
+    """The departure argument is required but nullable."""
+    parameter = inspect.signature(
+        EngieBeClient.async_update_latest_charging_session_charge_settings
+    ).parameters["departure_time_override"]
+    assert parameter.default is inspect.Parameter.empty
+
+
+@pytest.mark.parametrize(
+    ("direct", "fixture_name", "expected_departure"),
+    [
+        pytest.param(
+            False,
+            "update_latest_charging_session_charge_settings.json",
+            datetime(2025, 8, 8, 6, 0, tzinfo=UTC),
+            id="smart-charging",
+        ),
+        pytest.param(
+            True,
+            "charging_session_charge_settings_direct.json",
+            None,
+            id="direct-charging",
+        ),
+    ],
+)
+async def test_update_session_charge_settings_sends_null_departure(
+    *,
+    direct: bool,
+    fixture_name: str,
+    expected_departure: datetime | None,
+    load_fixture: LoadFixture,
+) -> None:
+    """Both modes send a null departure when None is given."""
+    with aioresponses() as m:
+        m.put(_UPDATE_URL, payload=load_fixture(fixture_name))
+        async with aiohttp.ClientSession() as session:
+            client = EngieBeClient(session, access_token=_TOKEN)
+            result = await client.async_update_latest_charging_session_charge_settings(
+                _VEHICLE_ID,
+                departure_time_override=None,
+                target_battery_level=80,
+                direct=direct,
+            )
+        ((_, (request,)),) = m.requests.items()
+    assert request.kwargs["json"] == {
+        "departureTimeOverride": None,
+        "targetBatteryLevel": 80,
+        "direct": direct,
+    }
+    assert result.direct is direct
+    assert result.departure_time_override == expected_departure
 
 
 async def test_update_session_charge_settings_401_retry_preserves_body(
@@ -2197,6 +2251,11 @@ async def test_update_session_charge_settings_raises_on_error_status() -> None:
         pytest.param({"target_battery_level": True}, "integer", id="level-bool"),
         pytest.param({"target_battery_level": 80.5}, "integer", id="level-float"),
         pytest.param({"direct": "yes"}, "direct must be a bool", id="direct-not-bool"),
+        pytest.param(
+            {"direct": True},
+            "departure_time_override must be None when direct is True",
+            id="direct-with-departure",
+        ),
     ],
 )
 async def test_update_session_charge_settings_rejects_invalid_args_before_request(

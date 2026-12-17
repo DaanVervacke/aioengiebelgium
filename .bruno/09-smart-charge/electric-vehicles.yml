@@ -75,10 +75,11 @@ docs: |-
 
   Mirrors EngieBeClient::async_get_electric_vehicles.
 
-  The v1 path answers 404. includeInactive=true is the only value
-  captured, so the client always sends it and each vehicle carries an
-  active flag. Its after-response script seeds evVehicleId from the
-  first active vehicle for the vehicle requests below.
+  The v1 path answers 404. Early captures used includeInactive=true, which
+  the client still sends so inactive vehicles are included. The Smart App
+  5.3 capture uses includeInactive=false and returns the same vehicle fields,
+  including the active flag. This after-response script seeds evVehicleId
+  from the first active vehicle for the vehicle requests below.
 
   capabilities holds one isCapable flag per feature, next to
   interventionIds (always empty in captures, not parsed). chargeState

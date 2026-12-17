@@ -472,7 +472,7 @@ class EngieBeClient:
         self,
         vehicle_id: int,
     ) -> ChargingSessionChargeSettings:
-        """Fetch the target battery level and departure time of the latest charging session."""
+        """Fetch the latest session's charge settings, including Smart departure when present."""
         args = VehicleArgs(vehicle_id=vehicle_id)
         return await self._call(LATEST_CHARGING_SESSION_CHARGE_SETTINGS, args)
 
@@ -480,11 +480,11 @@ class EngieBeClient:
         self,
         vehicle_id: int,
         *,
-        departure_time_override: datetime,
+        departure_time_override: datetime | None,
         target_battery_level: int,
         direct: bool = False,
     ) -> ChargingSessionChargeSettings:
-        """Set the departure time, target battery level and direct flag of the latest session."""
+        """Set the latest session's target battery level, direct flag and Smart departure."""
         args = UpdateSessionChargeSettingsArgs(
             vehicle_id=vehicle_id,
             departure_time_override=departure_time_override,

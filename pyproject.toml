@@ -64,7 +64,7 @@ source-include = ["LICENSE"]
 target-version = "py314"
 line-length = 100
 src = ["src", "tests"]
-extend-exclude = [".claude", ".agents", ".codex", ".continue"]
+extend-exclude = [".claude", ".agents", ".codex", ".continue", "xapk-work"]
 
 [tool.ruff.format]
 docstring-code-format = true

@@ -272,21 +272,29 @@ class VehicleArgs:
 @dataclass(frozen=True, slots=True)
 class UpdateSessionChargeSettingsArgs:
     vehicle_id: int
-    departure_time_override: datetime
+    departure_time_override: datetime | None
     target_battery_level: int
     direct: bool
 
     def __post_init__(self) -> None:
         _validate_positive_id("vehicle id", self.vehicle_id)
-        if self.departure_time_override.tzinfo is None:
-            msg = "departure_time_override must be timezone-aware"
+        departure = self.departure_time_override
+        if not isinstance(self.direct, bool):
+            msg = f"direct must be a bool: {self.direct!r}"
             raise EngieBeInvalidArgumentsError(msg)
-        if self.departure_time_override > datetime.now(UTC) + _MAX_DEPARTURE_OVERRIDE_AHEAD:
-            msg = (
-                "departure_time_override can be at most "
-                f"{_MAX_DEPARTURE_OVERRIDE_AHEAD.days} days ahead: {self.departure_time_override}"
-            )
-            raise EngieBeInvalidArgumentsError(msg)
+        if departure is not None:
+            if departure.tzinfo is None:
+                msg = "departure_time_override must be timezone-aware"
+                raise EngieBeInvalidArgumentsError(msg)
+            if departure > datetime.now(UTC) + _MAX_DEPARTURE_OVERRIDE_AHEAD:
+                msg = (
+                    "departure_time_override can be at most "
+                    f"{_MAX_DEPARTURE_OVERRIDE_AHEAD.days} days ahead: {departure}"
+                )
+                raise EngieBeInvalidArgumentsError(msg)
+            if self.direct:
+                msg = "departure_time_override must be None when direct is True"
+                raise EngieBeInvalidArgumentsError(msg)
         level = self.target_battery_level
         if (
             isinstance(level, bool)
@@ -297,9 +305,6 @@ class UpdateSessionChargeSettingsArgs:
                 f"target_battery_level must be an integer between {_MIN_BATTERY_LEVEL} "
                 f"and {_MAX_BATTERY_LEVEL}: {level!r}"
             )
-            raise EngieBeInvalidArgumentsError(msg)
-        if not isinstance(self.direct, bool):
-            msg = f"direct must be a bool: {self.direct!r}"
             raise EngieBeInvalidArgumentsError(msg)
 
 
@@ -554,9 +559,12 @@ def _feature_flag_body(args: FlagArgs) -> dict[str, Any]:
 
 
 def _update_session_charge_settings_body(args: UpdateSessionChargeSettingsArgs) -> dict[str, Any]:
+    departure = args.departure_time_override
     return {
-        "departureTimeOverride": args.departure_time_override.astimezone(UTC).strftime(
-            "%Y-%m-%dT%H:%M:%SZ"
+        "departureTimeOverride": (
+            departure.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+            if departure is not None
+            else None
         ),
         "targetBatteryLevel": args.target_battery_level,
         "direct": args.direct,

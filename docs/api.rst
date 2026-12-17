@@ -34,11 +34,16 @@ still mean the activation worked, so confirm with
 
 ``async_update_latest_charging_session_charge_settings`` also changes the
 customer's ENGIE service (the departure time and target battery level of the
-latest Smart Charge session). It has been run against a live account. ENGIE
-accepts a departure at most 7 days ahead and answers HTTP 500 beyond that, so
-the client rejects a later one with
+latest charging session). It has been run against a live account. The
+``departure_time_override`` argument is required but nullable. Smart Charging
+persists an explicit departure; ``None`` sends JSON ``null`` and restores the
+default departure, discarding any earlier Smart override. Direct Charging
+ignores the override, so ``direct=True`` requires
+``departure_time_override=None`` and its responses omit the departure. A
+datetime departure must be timezone-aware and at most 7 days ahead. ENGIE
+answers HTTP 500 beyond that, so the client rejects a later one with
 :exc:`~aioengiebelgium.EngieBeInvalidArgumentsError` before sending. The three
-values are always sent together, so read the current settings with
+fields are always sent together, so read the current settings with
 ``async_get_latest_charging_session_charge_settings`` first to keep one of
 them unchanged.
 
@@ -626,9 +631,9 @@ catches it:
 - A ``start_date`` after the ``end_date``, an EPEX datetime without a
   timezone, or a ``from_dt`` after ``to_dt``.
 - A ``vehicle_id`` or ``session_id`` that is not a positive integer.
-- A ``departure_time_override`` that is naive or further than 7 days
-  ahead, a ``target_battery_level`` outside 0-100, or a ``direct`` that
-  is not a bool.
+- A ``departure_time_override`` other than ``None`` that is naive, further
+  than 7 days ahead, or combined with ``direct=True``; a
+  ``target_battery_level`` outside 0-100; or a ``direct`` that is not a bool.
 - A negative ``page_number`` or a ``page_size`` below 1.
 - For ``async_get_meter_reads``: only one of the two dates, or
   ``latest=True`` combined with a date range.

@@ -52,6 +52,8 @@ docs: |-
 
   Needs evVehicleId, which Electric vehicles seeds. The v1 path answers
   404. targetBatteryLevel is a percentage. departureTimeOverride is
-  ISO-8601 in UTC. direct is true when the session charges at once.
+  ISO-8601 in UTC when present. direct is true when the session charges at
+  once. Smart Charging persists an explicit departureTimeOverride and restores
+  the default when null; Direct Charging responses omit it.
 
   Parsed by parsers.py into ChargingSessionChargeSettings in models.py.

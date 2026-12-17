@@ -3766,6 +3766,18 @@ def test_parse_latest_charging_session_charge_settings_fixture(
     )
 
 
+def test_parse_direct_charging_session_charge_settings_fixture(
+    load_fixture: LoadFixture,
+) -> None:
+    result = parse_charging_session_charge_settings(
+        load_fixture("charging_session_charge_settings_direct.json")
+    )
+    assert result == ChargingSessionChargeSettings(
+        target_battery_level=80,
+        direct=True,
+    )
+
+
 _CEST = timezone(timedelta(hours=2))
 
 

@@ -62,8 +62,13 @@ docs: |-
   ENGIE answers HTTP 500 to a later one. Set ENGIE_TARGET_BATTERY_LEVEL to a
   percentage. The three fields are sent together, so read the current values
   with Latest charging session charge settings first to keep one unchanged.
+  The app also sends departureTimeOverride as null when switching modes. Smart
+  Charging persists an explicit override; null restores the default and
+  discards any earlier Smart value. Direct Charging ignores even a non-null
+  override and omits it from responses, so the client rejects a non-None
+  override with direct=True.
 
   The pre-request script skips it unless ENGIE_ALLOW_MUTATING is 1, and it
-  carries no live tag. The response has the same shape as the GET.
+  carries no live tag.
 
   Parsed by parsers.py into ChargingSessionChargeSettings in models.py.
