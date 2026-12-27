@@ -121,6 +121,6 @@ docs: |-
   response to one meter. With a gas EAN the electricity blocks are
   absent, with an electricity EAN the gas blocks are absent, and
   gasAndElectricitySum holds that meter's cost only. The server also
-  accepts a bare EAN here, but the client requires the _ID<n> suffix.
-  An unknown suffix returns no items. To try it, enable the param and
-  add &eanWithSuffix={{ENGIE_EAN}} to the URL.
+  accepts a bare EAN here, but the client requires 18 digits with an
+  _ID<n> suffix. An unknown suffix returns no items. To try it, enable
+  the param and add &eanWithSuffix={{ENGIE_EAN}} to the URL.

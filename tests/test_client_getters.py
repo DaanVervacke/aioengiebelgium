@@ -1807,6 +1807,12 @@ def test_meter_reads_args_strip_and_validate_ban() -> None:
             "ean must be 18 digits",
             id="bare_ean",
         ),
+        pytest.param({"ean": "123_ID1"}, "ean must be 18 digits", id="short_ean"),
+        pytest.param(
+            {"ean": "5414488600000000011_ID1"},
+            "ean must be 18 digits",
+            id="long_ean",
+        ),
     ],
 )
 def test_usage_args_reject_invalid_values(kwargs: dict[str, Any], message: str) -> None:
