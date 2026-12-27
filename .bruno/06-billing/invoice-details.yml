@@ -71,9 +71,8 @@ docs: |-
   includeDocumentList and noAlert, but neither changes the response, so
   this request sends no query.
 
-  Parsed by parsers.py: invoiceNumber, businessAgreementNumber,
-  invoiceType, serviceComponent, invoiceCircle period dates, priceTable,
-  partialInvoicesDeducted and invoiceShock. The bank accounts and
-  payment fields are not parsed. An unknown invoice answers 404, which
-  the client raises as EngieBeInvoiceNotFoundError. Values are asserted
-  by type only.
+  Parsed by parsers.py: invoiceNumber, invoiceType, invoiceCircle period
+  dates, priceTable, partialInvoicesDeducted and invoiceShock. The bank
+  accounts and payment fields are not parsed. An unknown invoice answers
+  404, which the client raises as EngieBeInvoiceNotFoundError. Values are
+  asserted by type only.
