@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from aioengiebelgium.exceptions import EngieBeInvalidArgumentsError
 from aioengiebelgium.models import (
     AccountBalance,
     BillingDetails,
@@ -19,6 +20,11 @@ from aioengiebelgium.models import (
     FinancialTransaction,
     HappyHourEvent,
     HappyHourWindow,
+    InvoiceComposition,
+    InvoiceCompositionComponent,
+    InvoiceCompositionPerKwh,
+    InvoiceConsumptionDetails,
+    InvoiceConsumptionItem,
     PricePeriod,
     PriceSlot,
     ProductConfiguration,
@@ -33,7 +39,12 @@ from aioengiebelgium.models import (
     TouSlot,
     _parse_hhmm,
 )
-from aioengiebelgium.parsers import parse_prices, parse_tou_schedules
+from aioengiebelgium.parsers import (
+    parse_invoice_composition,
+    parse_invoice_consumption_details,
+    parse_prices,
+    parse_tou_schedules,
+)
 from tests.conftest import LoadFixture
 
 _BRUSSELS = ZoneInfo("Europe/Brussels")
@@ -1288,3 +1299,147 @@ def test_active_tou_price_injection_slot_and_next_transition() -> None:
     assert active.next_slot_code == "offpeak"
     assert active.next_price_value == 0.04
     assert active.next_price_value_excl_vat == 0.037736
+
+
+def _composition(load_fixture: LoadFixture, name: str) -> InvoiceComposition:
+    raw = load_fixture(name)
+    return parse_invoice_composition(raw, division=raw["division"])
+
+
+def _consumption(load_fixture: LoadFixture, name: str) -> InvoiceConsumptionDetails:
+    return parse_invoice_consumption_details(load_fixture(name))
+
+
+def test_per_kwh_electricity_divides_each_component_by_offtake(
+    load_fixture: LoadFixture,
+) -> None:
+    composition = _composition(load_fixture, "invoice_composition_electricity.json")
+    consumption = _consumption(load_fixture, "invoice_consumption_details_dual_fuel.json")
+    result = composition.per_kwh(consumption)
+    assert result is not None
+    assert (result.division, result.kwh) == ("ELECTRICITY", 419.0)
+    assert result.energy == pytest.approx(114.64 / 419)
+    assert result.green == pytest.approx(6.25 / 419)
+    assert result.grid == pytest.approx(48.68 / 419)
+    assert result.tax == pytest.approx(28.89 / 419)
+    assert result.total == pytest.approx((114.64 + 6.25 + 48.68 + 28.89) / 419)
+
+
+def test_per_kwh_gas_has_no_green_component(load_fixture: LoadFixture) -> None:
+    composition = _composition(load_fixture, "invoice_composition_gas.json")
+    consumption = _consumption(load_fixture, "invoice_consumption_details_dual_fuel.json")
+    result = composition.per_kwh(consumption)
+    assert result is not None
+    assert result.kwh == 2171.0
+    assert result.green is None
+    assert result.total == pytest.approx((225.41 + 34.31 + 39.42) / 2171)
+
+
+def test_per_kwh_returns_none_when_division_is_absent(load_fixture: LoadFixture) -> None:
+    composition = _composition(load_fixture, "invoice_composition_division_absent.json")
+    consumption = InvoiceConsumptionDetails(
+        items=(
+            InvoiceConsumptionItem(
+                invoice_id="700000000003", division="ELECTRICITY", consumption_total=239.0
+            ),
+        )
+    )
+    assert composition.per_kwh(consumption) is None
+
+
+def test_per_kwh_returns_none_for_negative_correction(load_fixture: LoadFixture) -> None:
+    consumption = _consumption(load_fixture, "invoice_consumption_details_correction.json")
+    composition = InvoiceComposition(
+        invoice_id="700000000002",
+        division="ELECTRICITY",
+        energy=InvoiceCompositionComponent(amount=24.72),
+    )
+    assert composition.per_kwh(consumption) is None
+
+
+@pytest.mark.parametrize(
+    "items",
+    [
+        pytest.param((), id="no_items"),
+        pytest.param(
+            (InvoiceConsumptionItem(invoice_id="7", division="GAS", consumption_total=10.0),),
+            id="other_division",
+        ),
+        pytest.param(
+            (InvoiceConsumptionItem(invoice_id="7", division="ELECTRICITY"),),
+            id="no_total",
+        ),
+        pytest.param(
+            (
+                InvoiceConsumptionItem(
+                    invoice_id="7", division="ELECTRICITY", consumption_total=0.0
+                ),
+            ),
+            id="zero_kwh",
+        ),
+    ],
+)
+def test_per_kwh_returns_none_without_positive_kwh(
+    items: tuple[InvoiceConsumptionItem, ...],
+) -> None:
+    composition = InvoiceComposition(
+        invoice_id="7",
+        division="ELECTRICITY",
+        energy=InvoiceCompositionComponent(amount=10.0),
+    )
+    assert composition.per_kwh(InvoiceConsumptionDetails(items=items)) is None
+
+
+def test_per_kwh_sums_every_ean_of_the_division() -> None:
+    consumption = InvoiceConsumptionDetails(
+        items=(
+            InvoiceConsumptionItem(invoice_id="7", division="ELECTRICITY", consumption_total=60.0),
+            InvoiceConsumptionItem(invoice_id="7", division="ELECTRICITY", consumption_total=40.0),
+            InvoiceConsumptionItem(invoice_id="7", division="GAS", consumption_total=500.0),
+        )
+    )
+    composition = InvoiceComposition(
+        invoice_id="7",
+        division="ELECTRICITY",
+        energy=InvoiceCompositionComponent(amount=30.0),
+        tax=InvoiceCompositionComponent(amount=None),
+    )
+    result = composition.per_kwh(consumption)
+    assert result == InvoiceCompositionPerKwh(
+        division="ELECTRICITY", kwh=100.0, total=0.3, energy=0.3
+    )
+
+
+def test_per_kwh_rejects_consumption_of_another_invoice() -> None:
+    composition = InvoiceComposition(invoice_id="7", division="GAS")
+    consumption = InvoiceConsumptionDetails(
+        items=(InvoiceConsumptionItem(invoice_id="8", division="GAS", consumption_total=1.0),)
+    )
+    with pytest.raises(EngieBeInvalidArgumentsError, match="belongs to invoice 8, not 7"):
+        composition.per_kwh(consumption)
+
+
+def test_consumption_details_invoice_ids_and_division_total() -> None:
+    consumption = InvoiceConsumptionDetails(
+        items=(
+            InvoiceConsumptionItem(invoice_id="7", division="GAS", consumption_total=60.0),
+            InvoiceConsumptionItem(invoice_id="7", division="GAS", consumption_total=40.0),
+            InvoiceConsumptionItem(invoice_id="8", division="ELECTRICITY"),
+        )
+    )
+    correction = InvoiceConsumptionDetails(
+        items=(
+            InvoiceConsumptionItem(
+                invoice_id="9", division="ELECTRICITY", consumption_total=-132.0
+            ),
+        )
+    )
+    assert consumption.invoice_ids == frozenset({"7", "8"})
+    assert consumption.division_total("GAS") == 100.0
+    assert consumption.division_total("ELECTRICITY") is None
+    assert correction.division_total("ELECTRICITY") == -132.0
+
+
+def test_composition_component_per_kwh() -> None:
+    assert InvoiceCompositionComponent(amount=30.0).per_kwh(100.0) == 0.3
+    assert InvoiceCompositionComponent().per_kwh(100.0) is None

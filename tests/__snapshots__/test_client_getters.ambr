@@ -2839,6 +2839,73 @@
     status_date=None,
   )
 # ---
+# name: test_getter_parses_payload_and_sends_expected_request[invoice_composition_division_absent]
+  InvoiceComposition(
+    division='ELECTRICITY',
+    energy=None,
+    energy_product='EASY',
+    green=None,
+    grid=None,
+    invoice_date=datetime.date(2026, 4, 30),
+    invoice_id='700000000003',
+    social_tariff_or_employee=False,
+    tax=None,
+  )
+# ---
+# name: test_getter_parses_payload_and_sends_expected_request[invoice_composition_electricity]
+  InvoiceComposition(
+    division='ELECTRICITY',
+    energy=InvoiceCompositionComponent(
+      amount=114.64,
+      grid_operator_id=None,
+      percentage=57.0,
+    ),
+    energy_product='EASY',
+    green=InvoiceCompositionComponent(
+      amount=6.25,
+      grid_operator_id=None,
+      percentage=3.0,
+    ),
+    grid=InvoiceCompositionComponent(
+      amount=48.68,
+      grid_operator_id='FLUVIUS_WEST',
+      percentage=25.0,
+    ),
+    invoice_date=datetime.date(2026, 11, 30),
+    invoice_id='700000000001',
+    social_tariff_or_employee=False,
+    tax=InvoiceCompositionComponent(
+      amount=28.89,
+      grid_operator_id=None,
+      percentage=15.0,
+    ),
+  )
+# ---
+# name: test_getter_parses_payload_and_sends_expected_request[invoice_composition_gas]
+  InvoiceComposition(
+    division='GAS',
+    energy=InvoiceCompositionComponent(
+      amount=225.41,
+      grid_operator_id=None,
+      percentage=76.0,
+    ),
+    energy_product='EASY',
+    green=None,
+    grid=InvoiceCompositionComponent(
+      amount=34.31,
+      grid_operator_id='FLUVIUS_WEST_G',
+      percentage=11.0,
+    ),
+    invoice_date=datetime.date(2026, 11, 30),
+    invoice_id='700000000001',
+    social_tariff_or_employee=False,
+    tax=InvoiceCompositionComponent(
+      amount=39.42,
+      grid_operator_id=None,
+      percentage=13.0,
+    ),
+  )
+# ---
 # name: test_getter_parses_payload_and_sends_expected_request[invoice_consumption_details_correction]
   InvoiceConsumptionDetails(
     items=tuple(

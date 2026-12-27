@@ -33,6 +33,7 @@ from aioengiebelgium._endpoints import (
     ExportArgs,
     FlagArgs,
     InvoiceArgs,
+    InvoiceCompositionArgs,
     InvoicesArgs,
     MeterReadsArgs,
     MonthArgs,
@@ -74,6 +75,7 @@ from aioengiebelgium.exceptions import (
     EngieBeCommunicationError,
     EngieBeError,
     EngieBeInvalidArgumentsError,
+    EngieBeInvoiceNotSettledError,
 )
 from aioengiebelgium.models import PricesResponse, bare_ean
 from tests.conftest import LoadFixture
@@ -1164,6 +1166,35 @@ _WIRE_CASES: dict[str, tuple[_WireCase, ...]] = {
             expected_bytes=b"%PDF-1.4 fake invoice bytes",
         ),
     ),
+    "invoice_composition": (
+        _WireCase(
+            id="invoice_composition_electricity",
+            fixture_name="invoice_composition_electricity.json",
+            call=lambda c: c.async_get_invoice_composition(_BAN, "700000000001", "ELECTRICITY"),
+            request_method="GET",
+            url=_invoice_url() + "/composition",
+            expected_params={"division": "ELECTRICITY"},
+            expected_user_agent=USER_AGENT_BROWSER,
+        ),
+        _WireCase(
+            id="invoice_composition_gas",
+            fixture_name="invoice_composition_gas.json",
+            call=lambda c: c.async_get_invoice_composition(_BAN, "700000000001", "GAS"),
+            request_method="GET",
+            url=_invoice_url() + "/composition",
+            expected_params={"division": "GAS"},
+            expected_user_agent=USER_AGENT_BROWSER,
+        ),
+        _WireCase(
+            id="invoice_composition_division_absent",
+            fixture_name="invoice_composition_division_absent.json",
+            call=lambda c: c.async_get_invoice_composition(_BAN, "700000000003", "ELECTRICITY"),
+            request_method="GET",
+            url=_invoice_url("700000000003") + "/composition",
+            expected_params={"division": "ELECTRICITY"},
+            expected_user_agent=USER_AGENT_BROWSER,
+        ),
+    ),
     "invoice_consumption_details": (
         _WireCase(
             id="invoice_consumption_details_dual_fuel",
@@ -2149,6 +2180,43 @@ def test_ban_invoice_args_clean_and_reject_non_digits() -> None:
         BanInvoiceArgs(ban=_BAN, invoice_id="abc")
 
 
+@pytest.mark.parametrize("division", ["electricity", "WATER", ""])
+def test_invoice_composition_args_reject_unknown_division(division: str) -> None:
+    with pytest.raises(ValueError, match="division must be ELECTRICITY or GAS"):
+        InvoiceCompositionArgs(ban=_BAN, invoice_id="700000000001", division=division)
+
+
+def test_invoice_composition_args_clean_identifiers() -> None:
+    args = InvoiceCompositionArgs(
+        ban="000 000 000 001", invoice_id="700 000 000 001", division="GAS"
+    )
+    assert (args.ban, args.invoice_id, args.division) == ("000000000001", "700000000001", "GAS")
+
+
+async def test_invoice_composition_400_raises_not_settled_error() -> None:
+    """ENGIE answers 400 for an invoice without an end date, such as a prepayment."""
+    with aioresponses() as m:
+        m.get(_any_query(_invoice_url() + "/composition"), status=HTTPStatus.BAD_REQUEST)
+        async with aiohttp.ClientSession() as session:
+            client = EngieBeClient(session, access_token=_TOKEN)
+            with pytest.raises(EngieBeInvoiceNotSettledError, match="700000000001") as excinfo:
+                await client.async_get_invoice_composition(_BAN, "700000000001", "GAS")
+    assert excinfo.value.status == HTTPStatus.BAD_REQUEST
+    assert isinstance(excinfo.value.__cause__, EngieBeCommunicationError)
+
+
+@pytest.mark.parametrize("status", [HTTPStatus.NOT_FOUND, HTTPStatus.INTERNAL_SERVER_ERROR])
+async def test_invoice_composition_other_errors_stay_generic(status: HTTPStatus) -> None:
+    with aioresponses() as m:
+        m.get(_any_query(_invoice_url() + "/composition"), status=status)
+        async with aiohttp.ClientSession() as session:
+            client = EngieBeClient(session, access_token=_TOKEN)
+            with pytest.raises(EngieBeCommunicationError) as excinfo:
+                await client.async_get_invoice_composition(_BAN, "700000000001", "GAS")
+    assert not isinstance(excinfo.value, EngieBeInvoiceNotSettledError)
+    assert excinfo.value.status == status
+
+
 @pytest.mark.parametrize("status", [HTTPStatus.BAD_REQUEST, HTTPStatus.INTERNAL_SERVER_ERROR])
 async def test_invoice_consumption_details_errors_stay_generic(status: HTTPStatus) -> None:
     """The 500 ENGIE sends for an unsettled invoice is not mapped, since outages look the same."""
@@ -2158,6 +2226,7 @@ async def test_invoice_consumption_details_errors_stay_generic(status: HTTPStatu
             client = EngieBeClient(session, access_token=_TOKEN)
             with pytest.raises(EngieBeCommunicationError) as excinfo:
                 await client.async_get_invoice_consumption_details(_BAN, "700000000001")
+    assert not isinstance(excinfo.value, EngieBeInvoiceNotSettledError)
     assert excinfo.value.status == status
 
 

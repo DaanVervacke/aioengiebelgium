@@ -34,6 +34,7 @@ from ._endpoints import (
     HAPPY_HOUR_EVENT,
     HAPPY_HOUR_MONTH_REPORT,
     HAPPY_HOUR_SERVICE_STATUS,
+    INVOICE_COMPOSITION,
     INVOICE_CONSUMPTION_DETAILS,
     INVOICE_DOCUMENT,
     INVOICES,
@@ -68,6 +69,7 @@ from ._endpoints import (
     ExportArgs,
     FlagArgs,
     InvoiceArgs,
+    InvoiceCompositionArgs,
     InvoicesArgs,
     MeterReadsArgs,
     MonthArgs,
@@ -120,6 +122,7 @@ from .models import (
     HappyHourEvent,
     HappyHourMonthReport,
     HappyHourServiceStatus,
+    InvoiceComposition,
     InvoiceConsumptionDetails,
     InvoicesPage,
     MeteringServicePointsResponse,
@@ -586,6 +589,18 @@ class EngieBeClient:
     async def async_get_invoice_document(self, invoice_id: str) -> bytes:
         """Download the PDF document of an invoice. Returns the raw PDF bytes."""
         return await self._call(INVOICE_DOCUMENT, InvoiceArgs(invoice_id=invoice_id))
+
+    async def async_get_invoice_composition(
+        self,
+        business_agreement_number: str,
+        invoice_id: str,
+        division: str,
+    ) -> InvoiceComposition:
+        """Fetch the cost split of one division (ELECTRICITY or GAS) of a settlement invoice."""
+        args = InvoiceCompositionArgs(
+            ban=business_agreement_number, invoice_id=invoice_id, division=division
+        )
+        return await self._call(INVOICE_COMPOSITION, args)
 
     async def async_get_invoice_consumption_details(
         self,

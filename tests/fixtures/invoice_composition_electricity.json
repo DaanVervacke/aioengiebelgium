@@ -1,0 +1,24 @@
+{
+  "division": "ELECTRICITY",
+  "energyComponent": {
+    "amount": 114.64,
+    "percentage": 57
+  },
+  "energyProduct": "EASY",
+  "greenComponent": {
+    "amount": 6.25,
+    "percentage": 3
+  },
+  "gridComponent": {
+    "amount": 48.68,
+    "gridOperatorID": "FLUVIUS_WEST",
+    "percentage": 25
+  },
+  "invoiceDate": "2026-11-30",
+  "invoiceId": "700000000001",
+  "socialTariffOrEmployee": false,
+  "taxComponent": {
+    "amount": 28.89,
+    "percentage": 15
+  }
+}

@@ -99,7 +99,7 @@ docs: |-
   Parsed by parsers.py. Amounts are asserted by type only.
 
   The after-response script seeds ENGIE_INVOICE_ID for
-  invoice-consumption-details.yml with the
+  invoice-composition.yml and invoice-consumption-details.yml with the
   newest PERIODIC_INVOICE of ENGIE_BAN on this page. An ENGIE_INVOICE_ID
   you have set yourself is never overwritten.
 

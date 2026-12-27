@@ -46,6 +46,7 @@ from aioengiebelgium.models import (
     GasUsage,
     HappyHourEligibility,
     HappyHourServiceStatus,
+    InvoiceCompositionComponent,
     SimulatedCost,
     SimulatedEnergy,
     SimulatedFlow,
@@ -83,6 +84,7 @@ from aioengiebelgium.parsers import (
     parse_happy_hour_event,
     parse_happy_hour_month_report,
     parse_happy_hour_service_status,
+    parse_invoice_composition,
     parse_invoice_consumption_details,
     parse_invoices,
     parse_meter_reads,
@@ -3916,6 +3918,26 @@ def test_parse_customer_account_detail_fixture(load_fixture: LoadFixture) -> Non
     assert detail.primary_contact.address is not None
     assert detail.primary_contact.address.city == "BRUSSELS"
     assert detail.birth_date == date(1990, 1, 1)
+
+
+def test_parse_invoice_composition_requires_invoice_id() -> None:
+    with pytest.raises(EngieBeInvalidResponseError, match="invoiceId"):
+        parse_invoice_composition({"division": "GAS"}, division="GAS")
+
+
+def test_parse_invoice_composition_falls_back_to_requested_division() -> None:
+    composition = parse_invoice_composition({"invoiceId": "7"}, division="GAS")
+    assert composition.division == "GAS"
+    assert composition.energy is None
+
+
+def test_parse_invoice_composition_ignores_non_object_component() -> None:
+    composition = parse_invoice_composition(
+        {"invoiceId": "7", "energyComponent": 4, "taxComponent": {"amount": "x"}},
+        division="GAS",
+    )
+    assert composition.energy is None
+    assert composition.tax == InvoiceCompositionComponent()
 
 
 @pytest.mark.parametrize(

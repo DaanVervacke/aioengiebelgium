@@ -1721,6 +1721,87 @@ class InvoiceConsumptionDetails:
     items: tuple[InvoiceConsumptionItem, ...] = ()
     skipped_entries: int = 0
 
+    @property
+    def invoice_ids(self) -> frozenset[str]:
+        """The invoice ids of the items."""
+        return frozenset(i.invoice_id for i in self.items)
+
+    def division_total(self, division: str) -> float | None:
+        """Return the summed ``consumption_total`` of one division, or None when no item has one."""
+        totals = [
+            i.consumption_total
+            for i in self.items
+            if i.division == division and i.consumption_total is not None
+        ]
+        return sum(totals) if totals else None
+
+
+@dataclass(frozen=True, slots=True)
+class InvoiceCompositionComponent:
+    """One part of an invoice division in euro, with its share of the division total in percent."""
+
+    amount: float | None = None
+    percentage: float | None = None
+    grid_operator_id: str | None = None
+
+    def per_kwh(self, kwh: float) -> float | None:
+        """Divide the amount by ``kwh``, or None when there is no amount."""
+        return None if self.amount is None else self.amount / kwh
+
+
+@dataclass(frozen=True, slots=True)
+class InvoiceCompositionPerKwh:
+    """Average cost per offtake kWh with fixed fees spread in, so not the tariff price."""
+
+    division: str
+    kwh: float
+    total: float
+    energy: float | None = None
+    green: float | None = None
+    grid: float | None = None
+    tax: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class InvoiceComposition:
+    """One division of an invoice in euro: energy, green and grid excl. VAT, tax with all VAT."""
+
+    invoice_id: str
+    division: str
+    energy_product: str | None = None
+    invoice_date: date | None = None
+    social_tariff_or_employee: bool = False
+    energy: InvoiceCompositionComponent | None = None
+    green: InvoiceCompositionComponent | None = None
+    grid: InvoiceCompositionComponent | None = None
+    tax: InvoiceCompositionComponent | None = None
+
+    def per_kwh(self, consumption: InvoiceConsumptionDetails) -> InvoiceCompositionPerKwh | None:
+        """Divide each component by this division's offtake kWh, or None when that is 0 or less."""
+        other_ids = consumption.invoice_ids - {self.invoice_id}
+        if other_ids:
+            msg = f"consumption belongs to invoice {min(other_ids)}, not {self.invoice_id}"
+            raise EngieBeInvalidArgumentsError(msg)
+        kwh = consumption.division_total(self.division)
+        if kwh is None or kwh <= 0:
+            return None
+        energy, green, grid, tax = (
+            None if c is None else c.per_kwh(kwh)
+            for c in (self.energy, self.green, self.grid, self.tax)
+        )
+        parts = [p for p in (energy, green, grid, tax) if p is not None]
+        if not parts:
+            return None
+        return InvoiceCompositionPerKwh(
+            division=self.division,
+            kwh=kwh,
+            total=sum(parts),
+            energy=energy,
+            green=green,
+            grid=grid,
+            tax=tax,
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class AssetBrand:

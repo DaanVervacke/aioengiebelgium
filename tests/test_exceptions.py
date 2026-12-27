@@ -14,6 +14,7 @@ from aioengiebelgium.exceptions import (
     EngieBeError,
     EngieBeInvalidArgumentsError,
     EngieBeInvalidResponseError,
+    EngieBeInvoiceNotSettledError,
     EngieBeMfaError,
     EngieBeTimeoutError,
     _api_error_for,
@@ -48,6 +49,13 @@ def test_communication_handler_catches_timeout_error() -> None:
 
 def test_epex_not_published_carries_404_status() -> None:
     assert EngieBeEpexNotPublishedError("not published").status == HTTPStatus.NOT_FOUND
+
+
+def test_invoice_not_settled_is_a_communication_error_with_400_status() -> None:
+    msg = "no end date"
+    with pytest.raises(EngieBeCommunicationError) as excinfo:
+        raise EngieBeInvoiceNotSettledError(msg)
+    assert excinfo.value.status == HTTPStatus.BAD_REQUEST
 
 
 def test_authentication_handler_catches_mfa_error() -> None:
@@ -100,6 +108,7 @@ def test_invalid_arguments_error_never_means_an_api_failure() -> None:
         EngieBeEpexNotPublishedError,
         EngieBeInvalidArgumentsError,
         EngieBeInvalidResponseError,
+        EngieBeInvoiceNotSettledError,
         EngieBeMfaError,
         EngieBeTimeoutError,
     ],

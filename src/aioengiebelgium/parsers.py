@@ -83,6 +83,8 @@ from .models import (
     HappyHourWindow,
     Invoice,
     InvoiceBillingPeriod,
+    InvoiceComposition,
+    InvoiceCompositionComponent,
     InvoiceConsumptionDetails,
     InvoiceConsumptionItem,
     InvoiceDocument,
@@ -2054,6 +2056,35 @@ def parse_invoices(data: dict[str, Any]) -> InvoicesPage:
         maximum_bulk_download_size=_as_int_or_none(data.get("maximumBulkDownloadSize")),
         maximum_download_request_size=_as_int_or_none(data.get("maximumDownloadRequestSize")),
         skipped_entries=skipped + nested.count,
+    )
+
+
+def _parse_composition_component(value: Any) -> InvoiceCompositionComponent | None:
+    if not isinstance(value, dict):
+        return None
+    return InvoiceCompositionComponent(
+        amount=_as_float_or_none(value.get("amount")),
+        percentage=_as_float_or_none(value.get("percentage")),
+        grid_operator_id=_as_str_or_none(value.get("gridOperatorID")),
+    )
+
+
+def parse_invoice_composition(data: dict[str, Any], *, division: str) -> InvoiceComposition:
+    """Parse the invoices/{id}/composition response, raising without an invoiceId."""
+    invoice_id = _as_str_or_none(data.get("invoiceId"))
+    if invoice_id is None:
+        msg = "invoice composition has no invoiceId"
+        raise EngieBeInvalidResponseError(msg)
+    return InvoiceComposition(
+        invoice_id=invoice_id,
+        division=_as_str_or_none(data.get("division")) or division,
+        energy_product=_as_str_or_none(data.get("energyProduct")),
+        invoice_date=_as_date(data.get("invoiceDate")),
+        social_tariff_or_employee=_as_bool(data.get("socialTariffOrEmployee")),
+        energy=_parse_composition_component(data.get("energyComponent")),
+        green=_parse_composition_component(data.get("greenComponent")),
+        grid=_parse_composition_component(data.get("gridComponent")),
+        tax=_parse_composition_component(data.get("taxComponent")),
     )
 
 
