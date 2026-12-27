@@ -330,14 +330,16 @@ class EngieBeClient:
         granularity: UsageGranularity = UsageGranularity.HOURLY,
         *,
         include_simulation: bool = False,
+        ean: str | None = None,
     ) -> UsageDetailsResponse:
-        """Fetch energy usage details for the half-open range [start_date, end_date)."""
+        """Fetch usage for [start_date, end_date), limited to one suffixed ``ean`` if given."""
         args = UsageArgs(
             ban=business_agreement_number,
             start_date=start_date,
             end_date=end_date,
             granularity=granularity,
             include_simulation=include_simulation,
+            ean=ean,
         )
         return await self._call(USAGE_DETAILS, args)
 

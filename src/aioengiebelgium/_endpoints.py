@@ -442,10 +442,25 @@ class UsageArgs:
     end_date: date
     granularity: UsageGranularity
     include_simulation: bool
+    ean: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "ban", _clean_ban(self.ban))
         _validate_date_range(self.start_date, self.end_date)
+        if self.ean is not None:
+            _validate_delivery_point_id(self.ean)
+
+
+def _usage_params(args: UsageArgs) -> dict[str, str]:
+    params = {
+        "startDate": args.start_date.isoformat(),
+        "endDate": args.end_date.isoformat(),
+        "granularity": str(args.granularity),
+        "includeSimulation": "true" if args.include_simulation else "false",
+    }
+    if args.ean is not None:
+        params["eanWithSuffix"] = args.ean
+    return params
 
 
 @dataclass(frozen=True, slots=True)
@@ -674,12 +689,7 @@ USAGE_DETAILS: Endpoint[UsageArgs, UsageDetailsResponse] = Endpoint(
     name="usage_details",
     method="GET",
     url=lambda a: f"{ENERGY_INSIGHTS_V2_BASE_URL}/business-agreements/{a.ban}/usage-details",
-    params=lambda a: {
-        "startDate": a.start_date.isoformat(),
-        "endDate": a.end_date.isoformat(),
-        "granularity": str(a.granularity),
-        "includeSimulation": "true" if a.include_simulation else "false",
-    },
+    params=_usage_params,
     parse=lambda raw, _a: parse_usage_details(raw),
 )
 

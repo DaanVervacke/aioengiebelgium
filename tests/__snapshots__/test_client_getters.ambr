@@ -6585,6 +6585,81 @@
     ),
   )
 # ---
+# name: test_getter_parses_payload_and_sends_expected_request[usage_details_gas_only]
+  UsageDetailsResponse(
+    items=tuple(
+      UsageItem(
+        costs=None,
+        electricity=None,
+        end=datetime.datetime(2026, 12, 2, 0, 0, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+        energy=None,
+        gas=GasUsage(
+          cost=13.6,
+          kwh=99.994,
+        ),
+        gas_and_electricity_cost=13.6,
+        partial_data=False,
+        simulated_costs=None,
+        simulated_energy=None,
+        simulated_gas=None,
+        simulated_gas_and_electricity_cost=None,
+        start=datetime.datetime(2026, 12, 1, 0, 0, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+      ),
+      UsageItem(
+        costs=None,
+        electricity=None,
+        end=datetime.datetime(2026, 12, 3, 0, 0, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+        energy=None,
+        gas=GasUsage(
+          cost=10.44,
+          kwh=75.889,
+        ),
+        gas_and_electricity_cost=10.44,
+        partial_data=False,
+        simulated_costs=None,
+        simulated_energy=None,
+        simulated_gas=None,
+        simulated_gas_and_electricity_cost=None,
+        start=datetime.datetime(2026, 12, 2, 0, 0, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+      ),
+      UsageItem(
+        costs=None,
+        electricity=None,
+        end=datetime.datetime(2026, 12, 4, 0, 0, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+        energy=None,
+        gas=GasUsage(
+          cost=9.56,
+          kwh=69.186,
+        ),
+        gas_and_electricity_cost=9.56,
+        partial_data=False,
+        simulated_costs=None,
+        simulated_energy=None,
+        simulated_gas=None,
+        simulated_gas_and_electricity_cost=None,
+        start=datetime.datetime(2026, 12, 3, 0, 0, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+      ),
+    ),
+    skipped_entries=0,
+    total=UsageItem(
+      costs=None,
+      electricity=None,
+      end=datetime.datetime(2026, 12, 4, 0, 0, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+      energy=None,
+      gas=GasUsage(
+        cost=33.6,
+        kwh=245.069,
+      ),
+      gas_and_electricity_cost=33.6,
+      partial_data=False,
+      simulated_costs=None,
+      simulated_energy=None,
+      simulated_gas=None,
+      simulated_gas_and_electricity_cost=None,
+      start=datetime.datetime(2026, 12, 1, 0, 0, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600))),
+    ),
+  )
+# ---
 # name: test_getter_parses_payload_and_sends_expected_request[usage_details_include_simulation]
   UsageDetailsResponse(
     items=tuple(

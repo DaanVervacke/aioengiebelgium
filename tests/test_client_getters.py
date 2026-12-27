@@ -557,6 +557,27 @@ _WIRE_CASES: dict[str, tuple[_WireCase, ...]] = {
             },
             expected_user_agent=USER_AGENT_NATIVE,
         ),
+        _WireCase(
+            id="usage_details_gas_only",
+            fixture_name="usage_details_gas_only.json",
+            call=lambda c: c.async_get_usage_details(
+                _BAN,
+                date(2026, 12, 1),
+                date(2026, 12, 4),
+                UsageGranularity.DAILY,
+                ean="541448860000000002_ID1",
+            ),
+            request_method="GET",
+            url=_USAGE_DETAILS_URL,
+            expected_params={
+                "startDate": "2026-12-01",
+                "endDate": "2026-12-04",
+                "granularity": "DAILY",
+                "includeSimulation": "false",
+                "eanWithSuffix": "541448860000000002_ID1",
+            },
+            expected_user_agent=USER_AGENT_NATIVE,
+        ),
     ),
     "solar_surplus_forecasts": (
         _WireCase(
@@ -1739,6 +1760,11 @@ def test_meter_reads_args_strip_and_validate_ban() -> None:
             {"start_date": date(2026, 5, 1), "end_date": date(2026, 4, 30)},
             "start_date 2026-05-01 is after end_date 2026-04-30",
             id="reversed_range",
+        ),
+        pytest.param(
+            {"ean": "541448860000000001"},
+            "delivery point id must be digits",
+            id="bare_ean",
         ),
     ],
 )
