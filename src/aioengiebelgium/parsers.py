@@ -261,9 +261,13 @@ def _parse_items_counted[T](
             n_skipped += 1
             continue
         items.append(item)
-    if n_skipped:
-        _LOGGER.debug("skipped %d malformed %s entries", n_skipped, label)
+    _log_skipped(n_skipped, label)
     return items, n_skipped
+
+
+def _log_skipped(count: int, label: str) -> None:
+    if count:
+        _LOGGER.debug("skipped %d malformed %s entries", count, label)
 
 
 @dataclass(slots=True)
@@ -697,8 +701,7 @@ def parse_happy_hour_event(data: dict[str, Any]) -> HappyHourEvent:
             n_skipped += 1
             continue
         windows.append(window)
-    if n_skipped:
-        _LOGGER.debug("skipped %d malformed happy hour window entries", n_skipped)
+    _log_skipped(n_skipped, "happy hour window")
     windows.sort(key=lambda w: w.start)
     return HappyHourEvent(windows=tuple(windows), skipped_entries=n_skipped)
 
@@ -1582,8 +1585,7 @@ def parse_happy_hour_eligibility(data: dict[str, Any]) -> HappyHourEligibility:
     candidates = raw_reasons if isinstance(raw_reasons, list) else []
     reasons = tuple(reason for reason in candidates if isinstance(reason, str) and reason)
     skipped = len(candidates) - len(reasons)
-    if skipped:
-        _LOGGER.debug("skipped %d malformed happy hour eligibility reason entries", skipped)
+    _log_skipped(skipped, "happy hour eligibility reason")
     return HappyHourEligibility(
         eligible=_as_bool_or_none(data.get("eligible")),
         reasons=reasons,
@@ -2112,8 +2114,7 @@ def _parse_invoice_details_energy(data: Any) -> list[InvoiceDetailsEnergy]:
     raw_energy = _as_object(data)
     entries = [(division, raw) for division, raw in raw_energy.items() if isinstance(raw, dict)]
     skipped = len(raw_energy) - len(entries)
-    if skipped:
-        _LOGGER.debug("skipped %d malformed invoice details energy entries", skipped)
+    _log_skipped(skipped, "invoice details energy")
     _record_nested_skips(skipped)
     return [
         InvoiceDetailsEnergy(
