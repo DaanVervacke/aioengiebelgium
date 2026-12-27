@@ -75,6 +75,21 @@ invoice can carry a negative ``consumption_total``, and ``per_kwh`` then
 returns ``None``. Gas ``consumption_total`` is in kWh, while gas meter
 readings (``InvoiceMeterRegister.current_index``) are in cubic metres.
 
+``async_get_invoice_details`` takes the same arguments and also works for
+prepayments, though some older invoices answer HTTP 500. It returns the price table in euro incl. VAT. ``energy`` holds
+one amount per division, and ``total`` is the sum of those amounts and
+``products_and_services``. Every ``amount`` already includes its
+``discount``. ``amount_due`` is ``total`` minus ``prepayment``:
+
+.. code-block:: python
+
+   details = await client.async_get_invoice_details(ban, invoice_id)
+   by_division = {e.division: e.amount for e in details.energy}
+
+The three invoice getters raise
+:exc:`~aioengiebelgium.EngieBeInvoiceNotFoundError` for an invoice that does
+not belong to the business agreement.
+
 .. autoclass:: aioengiebelgium.EngieBeClient
    :members:
    :special-members: __init__
@@ -338,6 +353,21 @@ the response is incomplete.
    :members:
 
 .. autoclass:: aioengiebelgium.InvoiceConsumptionItem
+   :members:
+
+.. autoclass:: aioengiebelgium.InvoiceDeductedPrepayment
+   :members:
+
+.. autoclass:: aioengiebelgium.InvoiceDetails
+   :members:
+
+.. autoclass:: aioengiebelgium.InvoiceDetailsEnergy
+   :members:
+
+.. autoclass:: aioengiebelgium.InvoiceDetailsServices
+   :members:
+
+.. autoclass:: aioengiebelgium.InvoiceDeviation
    :members:
 
 .. autoclass:: aioengiebelgium.InvoiceDocument
@@ -724,6 +754,10 @@ catches it:
    :show-inheritance:
 
 .. autoclass:: aioengiebelgium.EngieBeInvalidResponseError
+   :members:
+   :show-inheritance:
+
+.. autoclass:: aioengiebelgium.EngieBeInvoiceNotFoundError
    :members:
    :show-inheritance:
 
