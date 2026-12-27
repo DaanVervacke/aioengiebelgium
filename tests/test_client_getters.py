@@ -75,6 +75,7 @@ from aioengiebelgium.exceptions import (
     EngieBeCommunicationError,
     EngieBeError,
     EngieBeInvalidArgumentsError,
+    EngieBeInvoiceNotFoundError,
     EngieBeInvoiceNotSettledError,
 )
 from aioengiebelgium.models import PricesResponse, bare_ean
@@ -1215,6 +1216,35 @@ _WIRE_CASES: dict[str, tuple[_WireCase, ...]] = {
             expected_user_agent=USER_AGENT_BROWSER,
         ),
     ),
+    "invoice_details": (
+        _WireCase(
+            id="invoice_details_prepayment",
+            fixture_name="invoice_details_prepayment.json",
+            call=lambda c: c.async_get_invoice_details(_BAN, "700000000001"),
+            request_method="GET",
+            url=_invoice_url() + "/invoice-details",
+            expected_params={},
+            expected_user_agent=USER_AGENT_BROWSER,
+        ),
+        _WireCase(
+            id="invoice_details_settlement",
+            fixture_name="invoice_details_settlement.json",
+            call=lambda c: c.async_get_invoice_details(_BAN, "700000000002"),
+            request_method="GET",
+            url=_invoice_url("700000000002") + "/invoice-details",
+            expected_params={},
+            expected_user_agent=USER_AGENT_BROWSER,
+        ),
+        _WireCase(
+            id="invoice_details_services",
+            fixture_name="invoice_details_services.json",
+            call=lambda c: c.async_get_invoice_details(_BAN, "700000000003"),
+            request_method="GET",
+            url=_invoice_url("700000000003") + "/invoice-details",
+            expected_params={},
+            expected_user_agent=USER_AGENT_BROWSER,
+        ),
+    ),
     "charging_sessions_export": (
         _WireCase(
             id="charging_sessions_export_xlsx",
@@ -2205,28 +2235,82 @@ async def test_invoice_composition_400_raises_not_settled_error() -> None:
     assert isinstance(excinfo.value.__cause__, EngieBeCommunicationError)
 
 
-@pytest.mark.parametrize("status", [HTTPStatus.NOT_FOUND, HTTPStatus.INTERNAL_SERVER_ERROR])
-async def test_invoice_composition_other_errors_stay_generic(status: HTTPStatus) -> None:
+async def test_invoice_composition_500_stays_generic() -> None:
+    status = HTTPStatus.INTERNAL_SERVER_ERROR
     with aioresponses() as m:
         m.get(_any_query(_invoice_url() + "/composition"), status=status)
         async with aiohttp.ClientSession() as session:
             client = EngieBeClient(session, access_token=_TOKEN)
             with pytest.raises(EngieBeCommunicationError) as excinfo:
                 await client.async_get_invoice_composition(_BAN, "700000000001", "GAS")
-    assert not isinstance(excinfo.value, EngieBeInvoiceNotSettledError)
+    assert not isinstance(
+        excinfo.value, EngieBeInvoiceNotSettledError | EngieBeInvoiceNotFoundError
+    )
     assert excinfo.value.status == status
 
 
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(
+            lambda c: c.async_get_invoice_composition(_BAN, "700000000001", "GAS"),
+            id="composition",
+        ),
+        pytest.param(
+            lambda c: c.async_get_invoice_consumption_details(_BAN, "700000000001"),
+            id="consumption_details",
+        ),
+        pytest.param(
+            lambda c: c.async_get_invoice_details(_BAN, "700000000001"),
+            id="invoice_details",
+        ),
+    ],
+)
+async def test_invoice_404_raises_not_found_error(
+    call: Callable[[EngieBeClient], Awaitable[object]],
+) -> None:
+    """ENGIE answers 404 for an unknown invoice and for an invoice of another BAN."""
+    with aioresponses() as m:
+        m.get(re.compile(rf"^{re.escape(_invoice_url())}/.*$"), status=HTTPStatus.NOT_FOUND)
+        async with aiohttp.ClientSession() as session:
+            client = EngieBeClient(session, access_token=_TOKEN)
+            with pytest.raises(EngieBeInvoiceNotFoundError, match="700000000001") as excinfo:
+                await call(client)
+    assert excinfo.value.status == HTTPStatus.NOT_FOUND
+    assert isinstance(excinfo.value.__cause__, EngieBeCommunicationError)
+
+
 @pytest.mark.parametrize("status", [HTTPStatus.BAD_REQUEST, HTTPStatus.INTERNAL_SERVER_ERROR])
-async def test_invoice_consumption_details_errors_stay_generic(status: HTTPStatus) -> None:
+@pytest.mark.parametrize(
+    ("path", "call"),
+    [
+        pytest.param(
+            "consumption-details",
+            lambda c: c.async_get_invoice_consumption_details(_BAN, "700000000001"),
+            id="consumption_details",
+        ),
+        pytest.param(
+            "invoice-details",
+            lambda c: c.async_get_invoice_details(_BAN, "700000000001"),
+            id="invoice_details",
+        ),
+    ],
+)
+async def test_invoice_details_errors_stay_generic(
+    status: HTTPStatus,
+    path: str,
+    call: Callable[[EngieBeClient], Awaitable[object]],
+) -> None:
     """The 500 ENGIE sends for an unsettled invoice is not mapped, since outages look the same."""
     with aioresponses() as m:
-        m.get(_any_query(_invoice_url() + "/consumption-details"), status=status)
+        m.get(_any_query(_invoice_url() + "/" + path), status=status)
         async with aiohttp.ClientSession() as session:
             client = EngieBeClient(session, access_token=_TOKEN)
             with pytest.raises(EngieBeCommunicationError) as excinfo:
-                await client.async_get_invoice_consumption_details(_BAN, "700000000001")
-    assert not isinstance(excinfo.value, EngieBeInvoiceNotSettledError)
+                await call(client)
+    assert not isinstance(
+        excinfo.value, EngieBeInvoiceNotSettledError | EngieBeInvoiceNotFoundError
+    )
     assert excinfo.value.status == status
 
 

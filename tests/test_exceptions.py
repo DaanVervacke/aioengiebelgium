@@ -14,6 +14,7 @@ from aioengiebelgium.exceptions import (
     EngieBeError,
     EngieBeInvalidArgumentsError,
     EngieBeInvalidResponseError,
+    EngieBeInvoiceNotFoundError,
     EngieBeInvoiceNotSettledError,
     EngieBeMfaError,
     EngieBeTimeoutError,
@@ -56,6 +57,13 @@ def test_invoice_not_settled_is_a_communication_error_with_400_status() -> None:
     with pytest.raises(EngieBeCommunicationError) as excinfo:
         raise EngieBeInvoiceNotSettledError(msg)
     assert excinfo.value.status == HTTPStatus.BAD_REQUEST
+
+
+def test_invoice_not_found_is_a_communication_error_with_404_status() -> None:
+    msg = "unknown invoice"
+    with pytest.raises(EngieBeCommunicationError) as excinfo:
+        raise EngieBeInvoiceNotFoundError(msg)
+    assert excinfo.value.status == HTTPStatus.NOT_FOUND
 
 
 def test_authentication_handler_catches_mfa_error() -> None:
@@ -108,6 +116,7 @@ def test_invalid_arguments_error_never_means_an_api_failure() -> None:
         EngieBeEpexNotPublishedError,
         EngieBeInvalidArgumentsError,
         EngieBeInvalidResponseError,
+        EngieBeInvoiceNotFoundError,
         EngieBeInvoiceNotSettledError,
         EngieBeMfaError,
         EngieBeTimeoutError,

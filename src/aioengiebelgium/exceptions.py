@@ -33,6 +33,13 @@ class EngieBeInvoiceNotSettledError(EngieBeCommunicationError):
         super().__init__(msg, status=HTTPStatus.BAD_REQUEST)
 
 
+class EngieBeInvoiceNotFoundError(EngieBeCommunicationError):
+    """The invoice does not exist or does not belong to the business agreement."""
+
+    def __init__(self, msg: str) -> None:
+        super().__init__(msg, status=HTTPStatus.NOT_FOUND)
+
+
 class EngieBeInvalidResponseError(EngieBeError):
     """A response below HTTP 400 that the client cannot use: not the expected JSON object."""
 

@@ -87,6 +87,11 @@ from .models import (
     InvoiceCompositionComponent,
     InvoiceConsumptionDetails,
     InvoiceConsumptionItem,
+    InvoiceDeductedPrepayment,
+    InvoiceDetails,
+    InvoiceDetailsEnergy,
+    InvoiceDetailsServices,
+    InvoiceDeviation,
     InvoiceDocument,
     InvoiceMeter,
     InvoiceMeterRegister,
@@ -149,6 +154,7 @@ from .models import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+_COMPACT_YEAR_MONTH_LENGTH = 6
 
 
 def _as_float_or_none(value: Any) -> float | None:
@@ -219,6 +225,13 @@ def _as_year_month(value: Any) -> date | None:
     except ValueError:
         _LOGGER.debug("malformed year-month value: %s", value)
         return None
+
+
+def _as_compact_year_month(value: Any) -> date | None:
+    """Parse a ``YYYYMM`` wire value into the month's start date."""
+    if not isinstance(value, str) or len(value) != _COMPACT_YEAR_MONTH_LENGTH:
+        return None
+    return _as_year_month(f"{value[:4]}-{value[4:]}")
 
 
 def _as_aware_datetime(value: Any) -> datetime | None:
@@ -2085,6 +2098,96 @@ def parse_invoice_composition(data: dict[str, Any], *, division: str) -> Invoice
         green=_parse_composition_component(data.get("greenComponent")),
         grid=_parse_composition_component(data.get("gridComponent")),
         tax=_parse_composition_component(data.get("taxComponent")),
+    )
+
+
+def _parse_invoice_details_energy(data: Any) -> list[InvoiceDetailsEnergy]:
+    items: list[InvoiceDetailsEnergy] = []
+    skipped = 0
+    for division, raw in _as_object(data).items():
+        if not isinstance(raw, dict):
+            skipped += 1
+            continue
+        items.append(
+            InvoiceDetailsEnergy(
+                division=division,
+                amount=_as_float_or_none(raw.get("amount")),
+                discount=_as_float_or_none(raw.get("discount")),
+                injection=_as_str_or_none(raw.get("injection")),
+            )
+        )
+    _record_nested_skips(skipped)
+    return items
+
+
+def _parse_invoice_details_services(value: Any) -> InvoiceDetailsServices | None:
+    if not isinstance(value, dict):
+        return None
+    return InvoiceDetailsServices(
+        amount=_as_float_or_none(value.get("amount")),
+        discount=_as_float_or_none(value.get("discount")),
+    )
+
+
+def _parse_deducted_prepayment(raw: dict[str, Any]) -> InvoiceDeductedPrepayment:
+    return InvoiceDeductedPrepayment(
+        month=_as_compact_year_month(raw.get("partialInvoiceDate")),
+        amount=_as_float_or_none(raw.get("amount")),
+    )
+
+
+def _parse_price_deviation(raw: dict[str, Any]) -> InvoiceDeviation:
+    return InvoiceDeviation(
+        division=_as_str_or_none(raw.get("priceDivision")),
+        deviation=_as_str_or_none(raw.get("priceDeviation")),
+    )
+
+
+def _parse_consumption_deviation(raw: dict[str, Any]) -> InvoiceDeviation:
+    return InvoiceDeviation(
+        division=_as_str_or_none(raw.get("consumptionDivision")),
+        deviation=_as_str_or_none(raw.get("consumptionDeviation")),
+    )
+
+
+def parse_invoice_details(data: dict[str, Any]) -> InvoiceDetails:
+    """Parse the invoices/{id}/invoice-details response, raising without an invoiceNumber."""
+    invoice_id = _as_str_or_none(data.get("invoiceNumber"))
+    if invoice_id is None:
+        msg = "invoice details have no invoiceNumber"
+        raise EngieBeInvalidResponseError(msg)
+    circle = _as_object(data.get("invoiceCircle"))
+    table = _as_object(data.get("priceTable"))
+    shock = _as_object(data.get("invoiceShock"))
+    with _tally_nested_skips() as nested:
+        energy = _parse_invoice_details_energy(table.get("energy"))
+        deducted = _parse_items(
+            data.get("partialInvoicesDeducted"), _parse_deducted_prepayment, "deducted prepayment"
+        )
+        price_deviations = _parse_items(
+            shock.get("priceAdjustment"), _parse_price_deviation, "price deviation"
+        )
+        consumption_deviations = _parse_items(
+            shock.get("yearlyConsumption"), _parse_consumption_deviation, "consumption deviation"
+        )
+    return InvoiceDetails(
+        invoice_id=invoice_id,
+        business_agreement_number=_as_str_or_none(data.get("businessAgreementNumber")),
+        invoice_type=_as_str_or_none(data.get("invoiceType")),
+        service_component=_as_str_or_none(data.get("serviceComponent")),
+        period_start=_as_date(circle.get("periodStartDate")),
+        period_end=_as_date(circle.get("periodEndDate")),
+        energy=tuple(energy),
+        products_and_services=_parse_invoice_details_services(table.get("pNs")),
+        prepayment=_as_float_or_none(table.get("prepayment")),
+        dunning=_as_float_or_none(table.get("dunning")),
+        trc_costs=_as_float_or_none(table.get("trcCosts")),
+        total=_as_float_or_none(table.get("total")),
+        amount_due=_as_float_or_none(table.get("amountDue")),
+        prepayments_deducted=tuple(deducted),
+        price_deviations=tuple(price_deviations),
+        consumption_deviations=tuple(consumption_deviations),
+        skipped_entries=nested.count,
     )
 
 

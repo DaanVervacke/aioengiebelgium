@@ -1,0 +1,133 @@
+{
+  "alertMessage": {},
+  "businessAgreementNumber": "000000000001",
+  "invoiceCircle": {
+    "amount": 286.03,
+    "dueDate": "2024-03-03",
+    "invoiceStatus": "PAID",
+    "openAmount": 0.0,
+    "paidDate": "2024-03-01",
+    "partOfInstallmentPlan": false,
+    "periodEndDate": "2024-02-14",
+    "periodStartDate": "2023-05-01",
+    "postingDate": "2024-02-14"
+  },
+  "invoiceNumber": "700000000002",
+  "invoicePayment": {
+    "bankAccountsListAvailable": false,
+    "eblBankAccount": "BE00000000000000",
+    "incomingBankAccount": "BE00000000000000",
+    "invoiceReference": "000000000000",
+    "invoiceShockReason": "OTHER",
+    "lastPrepaymentAmount": 91.86,
+    "outgoingPaymentBlocked": false,
+    "refundBlocked": false
+  },
+  "invoiceShock": {
+    "lastBBPSlice": {
+      "lastSliceAmount": 91.86,
+      "numberOfSlice": 9
+    },
+    "priceAdjustment": [
+      {
+        "priceDeviation": "INCREASE",
+        "priceDivision": "ELECTRICITY"
+      },
+      {
+        "priceDeviation": "INCREASE",
+        "priceDivision": "GAS"
+      }
+    ],
+    "yearlyConsumption": [
+      {
+        "consumptionDeviation": "INCREASE",
+        "consumptionDivision": "ELECTRICITY"
+      },
+      {
+        "consumptionDeviation": "INCREASE",
+        "consumptionDivision": "ELECTRICITY"
+      },
+      {
+        "consumptionDeviation": "INCREASE",
+        "consumptionDivision": "GAS"
+      },
+      {
+        "consumptionDeviation": "INCREASE",
+        "consumptionDivision": "GAS"
+      }
+    ]
+  },
+  "invoiceType": "PERIODIC_INVOICE",
+  "notificationMessage": {
+    "nextAmount": 130.6,
+    "nextDueDate": "2024-03-15"
+  },
+  "onlinePayments": [
+    {
+      "date": "2024-02-14",
+      "reference": "800000000000",
+      "status": "NOT_PAID",
+      "type": "PAYMENT_INVOICE"
+    }
+  ],
+  "partialInvoicesDeducted": [
+    {
+      "amount": 91.86,
+      "partialInvoiceDate": "202305"
+    },
+    {
+      "amount": 91.86,
+      "partialInvoiceDate": "202306"
+    },
+    {
+      "amount": 91.86,
+      "partialInvoiceDate": "202307"
+    },
+    {
+      "amount": 91.86,
+      "partialInvoiceDate": "202308"
+    },
+    {
+      "amount": 91.86,
+      "partialInvoiceDate": "202309"
+    },
+    {
+      "amount": 91.86,
+      "partialInvoiceDate": "202310"
+    },
+    {
+      "amount": 91.86,
+      "partialInvoiceDate": "202311"
+    },
+    {
+      "amount": 91.86,
+      "partialInvoiceDate": "202312"
+    },
+    {
+      "amount": 91.86,
+      "partialInvoiceDate": "202401"
+    }
+  ],
+  "priceTable": {
+    "amountDue": 286.03,
+    "dunning": 0.0,
+    "energy": {
+      "ELECTRICITY": {
+        "amount": 503.65,
+        "discount": -127.73
+      },
+      "GAS": {
+        "amount": 609.12,
+        "discount": 0.0
+      }
+    },
+    "pNs": {
+      "amount": 0.0,
+      "discount": 0.0
+    },
+    "prepayment": 826.74,
+    "total": 1112.77,
+    "trcCosts": 0
+  },
+  "serviceComponent": "COMPENSATION"
+}

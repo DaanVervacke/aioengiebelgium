@@ -3037,6 +3037,186 @@
     skipped_entries=0,
   )
 # ---
+# name: test_getter_parses_payload_and_sends_expected_request[invoice_details_prepayment]
+  InvoiceDetails(
+    amount_due=91.86,
+    business_agreement_number='000000000001',
+    consumption_deviations=tuple(
+    ),
+    dunning=0.0,
+    energy=tuple(
+      InvoiceDetailsEnergy(
+        amount=27.64,
+        discount=-7.16,
+        division='ELECTRICITY',
+        injection=None,
+      ),
+      InvoiceDetailsEnergy(
+        amount=64.22,
+        discount=-7.16,
+        division='GAS',
+        injection=None,
+      ),
+    ),
+    invoice_id='700000000001',
+    invoice_type='PARTIAL_INVOICE',
+    period_end=None,
+    period_start=datetime.date(2024, 1, 1),
+    prepayment=None,
+    prepayments_deducted=tuple(
+    ),
+    price_deviations=tuple(
+    ),
+    products_and_services=InvoiceDetailsServices(
+      amount=0.0,
+      discount=0.0,
+    ),
+    service_component='OFFTAKE',
+    skipped_entries=0,
+    total=91.86,
+    trc_costs=0.0,
+  )
+# ---
+# name: test_getter_parses_payload_and_sends_expected_request[invoice_details_services]
+  InvoiceDetails(
+    amount_due=459.94,
+    business_agreement_number='000000000001',
+    consumption_deviations=tuple(
+    ),
+    dunning=0.0,
+    energy=tuple(
+      InvoiceDetailsEnergy(
+        amount=153.04,
+        discount=0.0,
+        division='ELECTRICITY',
+        injection='INJECTION_AND_CONSUMPTION',
+      ),
+      InvoiceDetailsEnergy(
+        amount=145.55,
+        discount=0.0,
+        division='GAS',
+        injection='INJECTION_AND_CONSUMPTION',
+      ),
+    ),
+    invoice_id='700000000003',
+    invoice_type='PERIODIC_INVOICE',
+    period_end=datetime.date(2025, 11, 30),
+    period_start=datetime.date(2025, 11, 1),
+    prepayment=None,
+    prepayments_deducted=tuple(
+    ),
+    price_deviations=tuple(
+    ),
+    products_and_services=InvoiceDetailsServices(
+      amount=161.35,
+      discount=-17.93,
+    ),
+    service_component='CONSTRAINT_COMMERCIALIZATION_OF_INJECTION',
+    skipped_entries=0,
+    total=459.94,
+    trc_costs=0.0,
+  )
+# ---
+# name: test_getter_parses_payload_and_sends_expected_request[invoice_details_settlement]
+  InvoiceDetails(
+    amount_due=286.03,
+    business_agreement_number='000000000001',
+    consumption_deviations=tuple(
+      InvoiceDeviation(
+        deviation='INCREASE',
+        division='ELECTRICITY',
+      ),
+      InvoiceDeviation(
+        deviation='INCREASE',
+        division='ELECTRICITY',
+      ),
+      InvoiceDeviation(
+        deviation='INCREASE',
+        division='GAS',
+      ),
+      InvoiceDeviation(
+        deviation='INCREASE',
+        division='GAS',
+      ),
+    ),
+    dunning=0.0,
+    energy=tuple(
+      InvoiceDetailsEnergy(
+        amount=503.65,
+        discount=-127.73,
+        division='ELECTRICITY',
+        injection=None,
+      ),
+      InvoiceDetailsEnergy(
+        amount=609.12,
+        discount=0.0,
+        division='GAS',
+        injection=None,
+      ),
+    ),
+    invoice_id='700000000002',
+    invoice_type='PERIODIC_INVOICE',
+    period_end=datetime.date(2024, 2, 14),
+    period_start=datetime.date(2023, 5, 1),
+    prepayment=826.74,
+    prepayments_deducted=tuple(
+      InvoiceDeductedPrepayment(
+        amount=91.86,
+        month=datetime.date(2023, 5, 1),
+      ),
+      InvoiceDeductedPrepayment(
+        amount=91.86,
+        month=datetime.date(2023, 6, 1),
+      ),
+      InvoiceDeductedPrepayment(
+        amount=91.86,
+        month=datetime.date(2023, 7, 1),
+      ),
+      InvoiceDeductedPrepayment(
+        amount=91.86,
+        month=datetime.date(2023, 8, 1),
+      ),
+      InvoiceDeductedPrepayment(
+        amount=91.86,
+        month=datetime.date(2023, 9, 1),
+      ),
+      InvoiceDeductedPrepayment(
+        amount=91.86,
+        month=datetime.date(2023, 10, 1),
+      ),
+      InvoiceDeductedPrepayment(
+        amount=91.86,
+        month=datetime.date(2023, 11, 1),
+      ),
+      InvoiceDeductedPrepayment(
+        amount=91.86,
+        month=datetime.date(2023, 12, 1),
+      ),
+      InvoiceDeductedPrepayment(
+        amount=91.86,
+        month=datetime.date(2024, 1, 1),
+      ),
+    ),
+    price_deviations=tuple(
+      InvoiceDeviation(
+        deviation='INCREASE',
+        division='ELECTRICITY',
+      ),
+      InvoiceDeviation(
+        deviation='INCREASE',
+        division='GAS',
+      ),
+    ),
+    products_and_services=InvoiceDetailsServices(
+      amount=0.0,
+      discount=0.0,
+    ),
+    service_component='COMPENSATION',
+    skipped_entries=0,
+    total=1112.77,
+    trc_costs=0.0,
+  )
+# ---
 # name: test_getter_parses_payload_and_sends_expected_request[invoices_custom_page]
   InvoicesPage(
     items=tuple(

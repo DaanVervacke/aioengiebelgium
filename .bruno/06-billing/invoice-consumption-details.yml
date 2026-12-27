@@ -75,5 +75,6 @@ docs: |-
   invoice can carry a negative consumptionTotal.
 
   An invoice without an end date, such as a prepayment, answers 500
-  "Internal error". An invoice of another BAN answers 404. Parsed by
-  parsers.py. Values are asserted by type only.
+  "Internal error". An invoice of another BAN answers 404, which the
+  client raises as EngieBeInvoiceNotFoundError. Parsed by parsers.py.
+  Values are asserted by type only.

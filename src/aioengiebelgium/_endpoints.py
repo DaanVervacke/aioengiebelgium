@@ -36,6 +36,7 @@ from .exceptions import (
     EngieBeCommunicationError,
     EngieBeEpexNotPublishedError,
     EngieBeInvalidArgumentsError,
+    EngieBeInvoiceNotFoundError,
     EngieBeInvoiceNotSettledError,
 )
 from .models import (
@@ -63,6 +64,7 @@ from .models import (
     HappyHourServiceStatus,
     InvoiceComposition,
     InvoiceConsumptionDetails,
+    InvoiceDetails,
     InvoicesPage,
     MeteringServicePointsResponse,
     MeterReadsResponse,
@@ -105,6 +107,7 @@ from .parsers import (
     parse_happy_hour_service_status,
     parse_invoice_composition,
     parse_invoice_consumption_details,
+    parse_invoice_details,
     parse_invoices,
     parse_meter_reads,
     parse_monthly_billed_budget,
@@ -980,6 +983,11 @@ def _invoice_not_settled(args: InvoiceCompositionArgs) -> EngieBeInvoiceNotSettl
     return EngieBeInvoiceNotSettledError(msg)
 
 
+def _invoice_not_found(args: BanInvoiceArgs) -> EngieBeInvoiceNotFoundError:
+    msg = f"Invoice {args.invoice_id} not found for business agreement {args.ban}"
+    return EngieBeInvoiceNotFoundError(msg)
+
+
 def _invoice_url(args: BanInvoiceArgs) -> str:
     return f"{BILLING_BASE_URL}/business-agreements/{args.ban}/invoices/{args.invoice_id}"
 
@@ -990,6 +998,7 @@ INVOICE_COMPOSITION: Endpoint[InvoiceCompositionArgs, InvoiceComposition] = Endp
     url=lambda a: f"{_invoice_url(a)}/composition",
     params=lambda a: {"division": a.division},
     user_agent=USER_AGENT_BROWSER,
+    not_found_error=_invoice_not_found,
     bad_request_error=_invoice_not_settled,
     parse=lambda raw, a: parse_invoice_composition(raw, division=a.division),
 )
@@ -999,7 +1008,17 @@ INVOICE_CONSUMPTION_DETAILS: Endpoint[BanInvoiceArgs, InvoiceConsumptionDetails]
     method="GET",
     url=lambda a: f"{_invoice_url(a)}/consumption-details",
     user_agent=USER_AGENT_BROWSER,
+    not_found_error=_invoice_not_found,
     parse=lambda raw, _a: parse_invoice_consumption_details(raw),
+)
+
+INVOICE_DETAILS: Endpoint[BanInvoiceArgs, InvoiceDetails] = Endpoint(
+    name="invoice_details",
+    method="GET",
+    url=lambda a: f"{_invoice_url(a)}/invoice-details",
+    user_agent=USER_AGENT_BROWSER,
+    not_found_error=_invoice_not_found,
+    parse=lambda raw, _a: parse_invoice_details(raw),
 )
 
 CHARGING_SESSIONS_EXPORT: Endpoint[ExportArgs, bytes] = Endpoint(
@@ -1094,6 +1113,7 @@ CATALOG: tuple[Endpoint[Any, Any], ...] = (
     INVOICE_DOCUMENT,
     INVOICE_COMPOSITION,
     INVOICE_CONSUMPTION_DETAILS,
+    INVOICE_DETAILS,
     CHARGING_SESSIONS_EXPORT,
     ASSET_BRANDS,
     COMMUNICATION_PREFERENCES,

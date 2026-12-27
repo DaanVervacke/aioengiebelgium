@@ -1,0 +1,58 @@
+{
+  "alertMessage": {},
+  "businessAgreementNumber": "000000000001",
+  "invoiceCircle": {
+    "amount": 91.86,
+    "dueDate": "2024-02-02",
+    "invoiceStatus": "PAID",
+    "openAmount": 0.0,
+    "paidDate": "2024-02-02",
+    "partOfInstallmentPlan": false,
+    "periodStartDate": "2024-01-01",
+    "postingDate": "2024-01-15"
+  },
+  "invoiceNumber": "700000000001",
+  "invoicePayment": {
+    "bankAccountsListAvailable": false,
+    "eblBankAccount": "BE00000000000000",
+    "incomingBankAccount": "BE00000000000000",
+    "invoiceReference": "000000000000",
+    "outgoingPaymentBlocked": false,
+    "refundBlocked": false
+  },
+  "invoiceShock": {
+    "priceAdjustment": [],
+    "yearlyConsumption": []
+  },
+  "invoiceType": "PARTIAL_INVOICE",
+  "onlinePayments": [
+    {
+      "date": "2024-01-15",
+      "reference": "800000000000",
+      "status": "NOT_PAID",
+      "type": "PAYMENT_INVOICE"
+    }
+  ],
+  "partialInvoicesDeducted": [],
+  "priceTable": {
+    "amountDue": 91.86,
+    "dunning": 0.0,
+    "energy": {
+      "ELECTRICITY": {
+        "amount": 27.64,
+        "discount": -7.16
+      },
+      "GAS": {
+        "amount": 64.22,
+        "discount": -7.16
+      }
+    },
+    "pNs": {
+      "amount": 0.0,
+      "discount": 0.0
+    },
+    "total": 91.86,
+    "trcCosts": 0
+  },
+  "serviceComponent": "OFFTAKE"
+}
