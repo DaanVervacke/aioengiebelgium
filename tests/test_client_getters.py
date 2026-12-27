@@ -579,6 +579,27 @@ _WIRE_CASES: dict[str, tuple[_WireCase, ...]] = {
             },
             expected_user_agent=USER_AGENT_NATIVE,
         ),
+        _WireCase(
+            id="usage_details_electricity_only",
+            fixture_name="usage_details_electricity_only.json",
+            call=lambda c: c.async_get_usage_details(
+                _BAN,
+                date(2026, 12, 1),
+                date(2026, 12, 2),
+                UsageGranularity.DAILY,
+                ean=_EAN,
+            ),
+            request_method="GET",
+            url=_USAGE_DETAILS_URL,
+            expected_params={
+                "startDate": "2026-12-01",
+                "endDate": "2026-12-02",
+                "granularity": "DAILY",
+                "includeSimulation": "false",
+                "eanWithSuffix": _EAN,
+            },
+            expected_user_agent=USER_AGENT_NATIVE,
+        ),
     ),
     "solar_surplus_forecasts": (
         _WireCase(
@@ -1490,10 +1511,17 @@ def test_solar_args_reject_malformed_delivery_point_id(delivery_point_id: str) -
 
 @pytest.mark.parametrize(
     "ean",
-    ["541448860000000001", "541448860000000001_id1", " 541448860000000001_ID1", ""],
+    [
+        "541448860000000001",
+        "541448860000000001_id1",
+        " 541448860000000001_ID1",
+        "",
+        "123_ID1",
+        "5414488600000000011_ID1",
+    ],
 )
-def test_prices_args_reject_ean_without_delivery_point_suffix(ean: str) -> None:
-    with pytest.raises(ValueError, match="ean must be digits"):
+def test_prices_args_reject_malformed_ean(ean: str) -> None:
+    with pytest.raises(ValueError, match="ean must be 18 digits"):
         PricesArgs(ban=_BAN, ean=ean)
 
 
@@ -1512,7 +1540,7 @@ def test_prices_args_reject_ean_without_delivery_point_suffix(ean: str) -> None:
 async def test_ean_filter_rejects_bare_ean_before_request(call: _ClientCall) -> None:
     with aioresponses() as m:
         async with EngieBeClient(access_token=_TOKEN) as client:
-            with pytest.raises(EngieBeInvalidArgumentsError, match="ean must be digits"):
+            with pytest.raises(EngieBeInvalidArgumentsError, match="ean must be 18 digits"):
                 await call(client)
         assert not m.requests
 
@@ -1776,7 +1804,7 @@ def test_meter_reads_args_strip_and_validate_ban() -> None:
         ),
         pytest.param(
             {"ean": "541448860000000001"},
-            "ean must be digits",
+            "ean must be 18 digits",
             id="bare_ean",
         ),
     ],

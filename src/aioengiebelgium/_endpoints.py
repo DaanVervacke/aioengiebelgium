@@ -175,6 +175,7 @@ class Endpoint[ArgsT, ModelT]:
 _DIGITS_RE = re.compile(r"[0-9]+")
 _EAN_RE = re.compile(r"[0-9]+(?:_ID[0-9]+)?")
 _DELIVERY_POINT_ID_RE = re.compile(r"[0-9]+_ID[0-9]+")
+_SUFFIXED_EAN_RE = re.compile(r"[0-9]{18}_ID[0-9]+")
 _MIN_MONTH = 1
 _MIN_BATTERY_LEVEL = 0
 _MAX_BATTERY_LEVEL = 100
@@ -207,15 +208,16 @@ def _validate_ean(label: str, value: str) -> None:
         raise EngieBeInvalidArgumentsError(msg)
 
 
-def _validate_delivery_point_id(value: str, label: str = "delivery point id") -> None:
+def _validate_delivery_point_id(value: str) -> None:
     if not _DELIVERY_POINT_ID_RE.fullmatch(value):
-        msg = f"{label} must be digits with an _ID<n> suffix: {value!r}"
+        msg = f"delivery point id must be digits with an _ID<n> suffix: {value!r}"
         raise EngieBeInvalidArgumentsError(msg)
 
 
 def _validate_optional_suffixed_ean(value: str | None) -> None:
-    if value is not None:
-        _validate_delivery_point_id(value, "ean")
+    if value is not None and not _SUFFIXED_EAN_RE.fullmatch(value):
+        msg = f"ean must be 18 digits with an _ID<n> suffix: {value!r}"
+        raise EngieBeInvalidArgumentsError(msg)
 
 
 def _validate_positive_id(label: str, value: int) -> None:
