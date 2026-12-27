@@ -1,0 +1,238 @@
+{
+  "items": [
+    {
+      "start": "2026-12-01T00:00:00+01:00",
+      "end": "2026-12-02T00:00:00+01:00",
+      "partialData": false,
+      "energy": {
+        "electricity": {
+          "injection": {
+            "kWhSum": 0.226,
+            "parts": [
+              {
+                "kWh": 0.226,
+                "percentageOfSum": 1.0,
+                "supplierTimeOfUseTimeSlotCode": "TOTAL_HOURS",
+                "distributionTimeOfUseTimeSlotCode": "TOTAL_HOURS"
+              }
+            ],
+            "supplierParts": [
+              {
+                "timeOfUseTimeSlotCode": "TOTAL_HOURS",
+                "kWh": 0.226,
+                "percentageOfSum": 1.0
+              }
+            ],
+            "distributionParts": [
+              {
+                "timeOfUseTimeSlotCode": "TOTAL_HOURS",
+                "kWh": 0.226,
+                "percentageOfSum": 1.0
+              }
+            ]
+          },
+          "netto": 14.462,
+          "offtake": {
+            "kWhSum": 14.688,
+            "parts": [
+              {
+                "kWh": 14.688,
+                "percentageOfSum": 1.0,
+                "supplierTimeOfUseTimeSlotCode": "TOTAL_HOURS",
+                "distributionTimeOfUseTimeSlotCode": "TOTAL_HOURS"
+              }
+            ],
+            "supplierParts": [
+              {
+                "timeOfUseTimeSlotCode": "TOTAL_HOURS",
+                "kWh": 14.688,
+                "percentageOfSum": 1.0
+              }
+            ],
+            "distributionParts": [
+              {
+                "timeOfUseTimeSlotCode": "TOTAL_HOURS",
+                "kWh": 14.688,
+                "percentageOfSum": 1.0
+              }
+            ]
+          }
+        }
+      },
+      "costs": {
+        "gasAndElectricitySum": 7.35,
+        "electricity": {
+          "injection": {
+            "amountSum": 0.02,
+            "parts": [
+              {
+                "amount": 0.02,
+                "percentageOfSum": 1.0,
+                "supplierTimeOfUseTimeSlotCode": "TOTAL_HOURS",
+                "distributionTimeOfUseTimeSlotCode": "TOTAL_HOURS"
+              }
+            ],
+            "supplierParts": [
+              {
+                "timeOfUseTimeSlotCode": "TOTAL_HOURS",
+                "amount": 0.02,
+                "percentageOfSum": 1.0
+              }
+            ],
+            "distributionParts": [
+              {
+                "timeOfUseTimeSlotCode": "TOTAL_HOURS",
+                "amount": 0.02,
+                "percentageOfSum": 1.0
+              }
+            ]
+          },
+          "netto": 7.35,
+          "offtake": {
+            "amountSum": 7.37,
+            "parts": [
+              {
+                "amount": 7.37,
+                "percentageOfSum": 1.0,
+                "supplierTimeOfUseTimeSlotCode": "TOTAL_HOURS",
+                "distributionTimeOfUseTimeSlotCode": "TOTAL_HOURS"
+              }
+            ],
+            "supplierParts": [
+              {
+                "timeOfUseTimeSlotCode": "TOTAL_HOURS",
+                "amount": 7.37,
+                "percentageOfSum": 1.0
+              }
+            ],
+            "distributionParts": [
+              {
+                "timeOfUseTimeSlotCode": "TOTAL_HOURS",
+                "amount": 7.37,
+                "percentageOfSum": 1.0
+              }
+            ]
+          }
+        }
+      },
+      "simulatedEnergy": {}
+    }
+  ],
+  "total": {
+    "start": "2026-12-01T00:00:00+01:00",
+    "end": "2026-12-02T00:00:00+01:00",
+    "partialData": false,
+    "energy": {
+      "electricity": {
+        "injection": {
+          "kWhSum": 0.226,
+          "parts": [
+            {
+              "kWh": 0.226,
+              "percentageOfSum": 1.0,
+              "supplierTimeOfUseTimeSlotCode": "TOTAL_HOURS",
+              "distributionTimeOfUseTimeSlotCode": "TOTAL_HOURS"
+            }
+          ],
+          "supplierParts": [
+            {
+              "timeOfUseTimeSlotCode": "TOTAL_HOURS",
+              "kWh": 0.226,
+              "percentageOfSum": 1.0
+            }
+          ],
+          "distributionParts": [
+            {
+              "timeOfUseTimeSlotCode": "TOTAL_HOURS",
+              "kWh": 0.226,
+              "percentageOfSum": 1.0
+            }
+          ]
+        },
+        "netto": 14.462,
+        "offtake": {
+          "kWhSum": 14.688,
+          "parts": [
+            {
+              "kWh": 14.688,
+              "percentageOfSum": 1.0,
+              "supplierTimeOfUseTimeSlotCode": "TOTAL_HOURS",
+              "distributionTimeOfUseTimeSlotCode": "TOTAL_HOURS"
+            }
+          ],
+          "supplierParts": [
+            {
+              "timeOfUseTimeSlotCode": "TOTAL_HOURS",
+              "kWh": 14.688,
+              "percentageOfSum": 1.0
+            }
+          ],
+          "distributionParts": [
+            {
+              "timeOfUseTimeSlotCode": "TOTAL_HOURS",
+              "kWh": 14.688,
+              "percentageOfSum": 1.0
+            }
+          ]
+        }
+      }
+    },
+    "costs": {
+      "gasAndElectricitySum": 7.35,
+      "electricity": {
+        "injection": {
+          "amountSum": 0.02,
+          "parts": [
+            {
+              "amount": 0.02,
+              "percentageOfSum": 1.0,
+              "supplierTimeOfUseTimeSlotCode": "TOTAL_HOURS",
+              "distributionTimeOfUseTimeSlotCode": "TOTAL_HOURS"
+            }
+          ],
+          "supplierParts": [
+            {
+              "timeOfUseTimeSlotCode": "TOTAL_HOURS",
+              "amount": 0.02,
+              "percentageOfSum": 1.0
+            }
+          ],
+          "distributionParts": [
+            {
+              "timeOfUseTimeSlotCode": "TOTAL_HOURS",
+              "amount": 0.02,
+              "percentageOfSum": 1.0
+            }
+          ]
+        },
+        "netto": 7.35,
+        "offtake": {
+          "amountSum": 7.37,
+          "parts": [
+            {
+              "amount": 7.37,
+              "percentageOfSum": 1.0,
+              "supplierTimeOfUseTimeSlotCode": "TOTAL_HOURS",
+              "distributionTimeOfUseTimeSlotCode": "TOTAL_HOURS"
+            }
+          ],
+          "supplierParts": [
+            {
+              "timeOfUseTimeSlotCode": "TOTAL_HOURS",
+              "amount": 7.37,
+              "percentageOfSum": 1.0
+            }
+          ],
+          "distributionParts": [
+            {
+              "timeOfUseTimeSlotCode": "TOTAL_HOURS",
+              "amount": 7.37,
+              "percentageOfSum": 1.0
+            }
+          ]
+        }
+      }
+    },
+    "simulatedEnergy": {}
+  }
+}

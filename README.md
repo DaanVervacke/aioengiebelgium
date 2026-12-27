@@ -198,7 +198,7 @@ duplicate start time. A non-zero count means the response is incomplete.
 
 | Getter | Returns | Description |
 | --- | --- | --- |
-| `async_get_prices(business_agreement_number)` | `PricesResponse` | Supplier energy prices for a business agreement. |
+| `async_get_prices(business_agreement_number, *, ean=None)` | `PricesResponse` | Supplier energy prices for a business agreement, one `EanPrices` per EAN. Pass `ean` as the 18-digit EAN with its `_ID<n>` suffix, as in `EnergyContract.service_point_number`, to get that EAN only. Any other shape, such as a bare EAN, raises `EngieBeInvalidArgumentsError`. ENGIE answers HTTP 500 for an EAN that is not on the business agreement. |
 | `async_get_energy_contracts(business_agreement_number, *, include_inactive=False)` | `EnergyContractsResponse` | Energy contracts for a business agreement. |
 | `async_get_service_point(ean)` | `ServicePoint` | Service point details. Accepts a bare EAN or one with its delivery-point suffix (e.g. `_ID1`). |
 | `async_get_customer_account_relations()` | `CustomerAccountRelations` | Customer account relations for the authenticated user. |
@@ -206,7 +206,7 @@ duplicate start time. A non-zero count means the response is incomplete.
 | `async_get_peaks(business_agreement_number, ean, start_date, end_date, *, include_daily_peaks=True, include_captar=False)` | `PeaksResponse` | Capacity tariff peaks over a date range, one `PeaksMonthItem` per calendar month intersecting it. `end_date` is exclusive (the half-open range `[start_date, end_date)`). For a start equal to the end the server has answered with both an empty response and a month item with empty daily peaks, so do not rely on either shape. Daily peaks are limited to the range, while `peak_of_the_month`, `previous_peak_of_the_month` and `captar` always cover the whole month. Pass `include_captar=True` for the running capacity-tariff average that the tariff is billed on. The server omits it before the capacity-tariff period and in its first month and has omitted it sporadically on other months, so treat `None` as no data. |
 | `async_get_happy_hour_event(business_agreement_number)` | `HappyHourEvent` | Today's and tomorrow's happy hour windows. |
 | `async_get_happy_hour_month_report(business_agreement_number, year, month)` | `HappyHourMonthReport` | The happy hour month report with its electricity and gas usage, cost breakdowns and the month total. |
-| `async_get_usage_details(business_agreement_number, start_date, end_date, granularity=UsageGranularity.HOURLY, *, include_simulation=False)` | `UsageDetailsResponse` | Energy usage and costs for a date range, per hour, day, month or year. `end_date` is exclusive. Gas energy (kWh) and cost come back next to electricity when the business agreement has a gas contract. |
+| `async_get_usage_details(business_agreement_number, start_date, end_date, granularity=UsageGranularity.HOURLY, *, include_simulation=False, ean=None)` | `UsageDetailsResponse` | Energy usage and costs for a date range, per hour, day, month or year. `end_date` is exclusive, so a start equal to the end returns no items. Gas energy (kWh) and cost come back next to electricity when the business agreement has a gas contract. Pass `ean` as the 18-digit EAN with its `_ID<n>` suffix to get one meter only. Any other shape, such as a bare EAN, raises `EngieBeInvalidArgumentsError`. A gas EAN leaves `electricity`, `energy` and `costs` at `None`, and an electricity EAN leaves `gas` at `None`. `gas_and_electricity_cost` then holds that meter's cost only. |
 | `async_get_solar_surplus_forecasts(business_agreement_number, delivery_point_id)` | `SolarSurplusForecasts` | Solar surplus forecasts for a delivery point, given as the EAN with its `_ID<n>` suffix. Raises `EngieBeInvalidArgumentsError` for any other shape. |
 | `async_get_feature_flag(business_agreement_number, flag)` | `FeatureFlag` | Query a boolean feature flag for a business agreement. |
 | `async_get_tou_schedules(business_agreement_number)` | `TouSchedulesResponse` | Time-of-use tariff schedules. |
@@ -274,7 +274,9 @@ Catch a subclass before its parent. Invalid arguments raise
 - A business agreement or customer account number that is not all digits.
   Spaces are removed before the check.
 - An EAN that is not digits with an optional `_ID<n>` suffix. A solar surplus
-  delivery point id must carry the suffix.
+  delivery point id must carry the suffix. The `ean` filter of
+  `async_get_prices` and `async_get_usage_details` must be 18 digits with an
+  `_ID<n>` suffix.
 - A month outside 1-12, a year outside 2000-2100 or a `day` outside the
   requested month.
 - A `start_date` after the `end_date`, an EPEX datetime without a timezone,

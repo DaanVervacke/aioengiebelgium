@@ -37,6 +37,7 @@ from aioengiebelgium._endpoints import (
     MonthArgs,
     PeaksArgs,
     PeaksRangeArgs,
+    PricesArgs,
     SolarArgs,
     UsageArgs,
     VehicleArgs,
@@ -84,6 +85,7 @@ _VEHICLE_ID = 10001
 _DEPARTURE = (datetime.now(UTC) + timedelta(days=2)).replace(microsecond=0)
 _SESSION_ID = 200001
 _EAN = "541448860000000001_ID1"
+_GAS_EAN = "541448860000000002_ID1"
 _DELIVERY_POINT_ID = "541448860000000001_ID1"
 _TOKEN = "test-token"
 
@@ -153,6 +155,15 @@ _WIRE_CASES: dict[str, tuple[_WireCase, ...]] = {
             request_method="GET",
             url=_PRICES_URL,
             expected_params={"maxGranularity": "MONTHLY"},
+            expected_user_agent=USER_AGENT_BROWSER,
+        ),
+        _WireCase(
+            id="prices_single_ean",
+            fixture_name="prices_single_ean.json",
+            call=lambda c: c.async_get_prices(_BAN, ean=_EAN),
+            request_method="GET",
+            url=_PRICES_URL,
+            expected_params={"maxGranularity": "MONTHLY", "ean": _EAN},
             expected_user_agent=USER_AGENT_BROWSER,
         ),
     ),
@@ -544,6 +555,48 @@ _WIRE_CASES: dict[str, tuple[_WireCase, ...]] = {
                 "endDate": "2024-10-05",
                 "granularity": "YEARLY",
                 "includeSimulation": "true",
+            },
+            expected_user_agent=USER_AGENT_NATIVE,
+        ),
+        _WireCase(
+            id="usage_details_gas_only",
+            fixture_name="usage_details_gas_only.json",
+            call=lambda c: c.async_get_usage_details(
+                _BAN,
+                date(2026, 12, 1),
+                date(2026, 12, 4),
+                UsageGranularity.DAILY,
+                ean=_GAS_EAN,
+            ),
+            request_method="GET",
+            url=_USAGE_DETAILS_URL,
+            expected_params={
+                "startDate": "2026-12-01",
+                "endDate": "2026-12-04",
+                "granularity": "DAILY",
+                "includeSimulation": "false",
+                "eanWithSuffix": _GAS_EAN,
+            },
+            expected_user_agent=USER_AGENT_NATIVE,
+        ),
+        _WireCase(
+            id="usage_details_electricity_only",
+            fixture_name="usage_details_electricity_only.json",
+            call=lambda c: c.async_get_usage_details(
+                _BAN,
+                date(2026, 12, 1),
+                date(2026, 12, 2),
+                UsageGranularity.DAILY,
+                ean=_EAN,
+            ),
+            request_method="GET",
+            url=_USAGE_DETAILS_URL,
+            expected_params={
+                "startDate": "2026-12-01",
+                "endDate": "2026-12-02",
+                "granularity": "DAILY",
+                "includeSimulation": "false",
+                "eanWithSuffix": _EAN,
             },
             expected_user_agent=USER_AGENT_NATIVE,
         ),
@@ -1456,6 +1509,48 @@ def test_solar_args_reject_malformed_delivery_point_id(delivery_point_id: str) -
         SolarArgs(ban=_BAN, delivery_point_id=delivery_point_id)
 
 
+@pytest.mark.parametrize(
+    "ean",
+    [
+        "541448860000000001",
+        "541448860000000001_id1",
+        " 541448860000000001_ID1",
+        "",
+        "123_ID1",
+        "5414488600000000011_ID1",
+    ],
+)
+def test_prices_args_reject_malformed_ean(ean: str) -> None:
+    with pytest.raises(ValueError, match="ean must be 18 digits"):
+        PricesArgs(ban=_BAN, ean=ean)
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(lambda c: c.async_get_prices(_BAN, ean=bare_ean(_EAN)), id="prices"),
+        pytest.param(
+            lambda c: c.async_get_usage_details(
+                _BAN, date(2026, 12, 1), date(2026, 12, 4), ean=bare_ean(_EAN)
+            ),
+            id="usage_details",
+        ),
+    ],
+)
+async def test_ean_filter_rejects_bare_ean_before_request(call: _ClientCall) -> None:
+    with aioresponses() as m:
+        async with EngieBeClient(access_token=_TOKEN) as client:
+            with pytest.raises(EngieBeInvalidArgumentsError, match="ean must be 18 digits"):
+                await call(client)
+        assert not m.requests
+
+
+def test_prices_args_strip_ban_and_keep_ean() -> None:
+    args = PricesArgs(ban="0000 0000 0001", ean=_EAN)
+    assert args.ban == "000000000001"
+    assert args.ean == _EAN
+
+
 def test_can_args_strip_spaces_and_reject_non_digits() -> None:
     assert CanArgs(can="1500 000 001").can == _CAN
     with pytest.raises(ValueError, match="customer account number must be digits"):
@@ -1707,6 +1802,17 @@ def test_meter_reads_args_strip_and_validate_ban() -> None:
             "start_date 2026-05-01 is after end_date 2026-04-30",
             id="reversed_range",
         ),
+        pytest.param(
+            {"ean": "541448860000000001"},
+            "ean must be 18 digits",
+            id="bare_ean",
+        ),
+        pytest.param({"ean": "123_ID1"}, "ean must be 18 digits", id="short_ean"),
+        pytest.param(
+            {"ean": "5414488600000000011_ID1"},
+            "ean must be 18 digits",
+            id="long_ean",
+        ),
     ],
 )
 def test_usage_args_reject_invalid_values(kwargs: dict[str, Any], message: str) -> None:
@@ -1721,7 +1827,7 @@ def test_usage_args_reject_invalid_values(kwargs: dict[str, Any], message: str) 
         UsageArgs(**(base | kwargs))
 
 
-def test_usage_args_strip_ban_and_accept_single_day() -> None:
+def test_usage_args_strip_ban_and_accept_empty_range() -> None:
     args = UsageArgs(
         ban="0000 0000 0001",
         start_date=date(2026, 4, 1),

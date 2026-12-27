@@ -1,0 +1,64 @@
+{
+  "items": [
+    {
+      "start": "2026-12-01T00:00:00+01:00",
+      "end": "2026-12-02T00:00:00+01:00",
+      "partialData": false,
+      "energy": {
+        "gas": {
+          "kWh": 99.994
+        }
+      },
+      "costs": {
+        "gasAndElectricitySum": 13.6,
+        "gas": 13.6
+      },
+      "simulatedEnergy": {}
+    },
+    {
+      "start": "2026-12-02T00:00:00+01:00",
+      "end": "2026-12-03T00:00:00+01:00",
+      "partialData": false,
+      "energy": {
+        "gas": {
+          "kWh": 75.889
+        }
+      },
+      "costs": {
+        "gasAndElectricitySum": 10.44,
+        "gas": 10.44
+      },
+      "simulatedEnergy": {}
+    },
+    {
+      "start": "2026-12-03T00:00:00+01:00",
+      "end": "2026-12-04T00:00:00+01:00",
+      "partialData": false,
+      "energy": {
+        "gas": {
+          "kWh": 69.186
+        }
+      },
+      "costs": {
+        "gasAndElectricitySum": 9.56,
+        "gas": 9.56
+      },
+      "simulatedEnergy": {}
+    }
+  ],
+  "total": {
+    "start": "2026-12-01T00:00:00+01:00",
+    "end": "2026-12-04T00:00:00+01:00",
+    "partialData": false,
+    "energy": {
+      "gas": {
+        "kWh": 245.069
+      }
+    },
+    "costs": {
+      "gasAndElectricitySum": 33.6,
+      "gas": 33.6
+    },
+    "simulatedEnergy": {}
+  }
+}

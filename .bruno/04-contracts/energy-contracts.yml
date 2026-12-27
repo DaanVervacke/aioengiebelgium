@@ -122,6 +122,10 @@ docs: |-
   contracts, which is what the history import walks to find the
   earliest legalContractStartDate.
 
+  filter also accepts ENERGY_CONTRACTS_WITHOUT_DRAFTS, which the website
+  sends. On an account without draft contracts it returned the same
+  items as ALL_ENERGY_CONTRACTS. The client does not send it.
+
   Parsed by parsers.py: items[].division, .servicePointNumber,
   .status, .productConfiguration.energyProduct, .type, .greenLevel
   and .greenOrigin. greenOrigin can be absent, for example on a gas

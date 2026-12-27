@@ -12,6 +12,10 @@ http:
   - name: maxGranularity
     value: MONTHLY
     type: query
+  - name: ean
+    value: '{{ENGIE_EAN}}'
+    type: query
+    disabled: true
   headers:
   - name: User-Agent
     value: Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36
@@ -83,3 +87,10 @@ docs: |-
   priceValue and timeOfUseSlotCode. ENGIE already returns EUR/kWh here,
   so the client uses priceValue as-is. The only conversion is on EPEX,
   which arrives in EUR/MWh.
+
+  maxGranularity only accepts MONTHLY. The optional ean query param
+  (disabled here) limits the response to one EAN. It must be 18 digits
+  followed by _ID1 or _ID2, so pass servicePointNumber from Energy
+  contracts as is. A bare EAN gives 400, and an EAN that is not on
+  the business agreement gives 500. To try it, enable the param and add
+  &ean={{ENGIE_EAN}} to the URL.

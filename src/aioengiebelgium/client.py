@@ -72,6 +72,7 @@ from ._endpoints import (
     NoArgs,
     PeaksArgs,
     PeaksRangeArgs,
+    PricesArgs,
     SolarArgs,
     UpdateSessionChargeSettingsArgs,
     UsageArgs,
@@ -243,9 +244,15 @@ class EngieBeClient:
         self._raise_if_closed()
         return await self._tokens.refresh()
 
-    async def async_get_prices(self, business_agreement_number: str) -> PricesResponse:
-        """Fetch supplier energy prices for a business agreement."""
-        return await self._call(PRICES, BanArgs(ban=business_agreement_number))
+    async def async_get_prices(
+        self,
+        business_agreement_number: str,
+        *,
+        ean: str | None = None,
+    ) -> PricesResponse:
+        """Fetch supplier energy prices, limited to one suffixed ``ean`` if given."""
+        args = PricesArgs(ban=business_agreement_number, ean=ean)
+        return await self._call(PRICES, args)
 
     async def async_get_energy_contracts(
         self,
@@ -323,14 +330,16 @@ class EngieBeClient:
         granularity: UsageGranularity = UsageGranularity.HOURLY,
         *,
         include_simulation: bool = False,
+        ean: str | None = None,
     ) -> UsageDetailsResponse:
-        """Fetch energy usage details for the half-open range [start_date, end_date)."""
+        """Fetch usage for [start_date, end_date), limited to one suffixed ``ean`` if given."""
         args = UsageArgs(
             ban=business_agreement_number,
             start_date=start_date,
             end_date=end_date,
             granularity=granularity,
             include_simulation=include_simulation,
+            ean=ean,
         )
         return await self._call(USAGE_DETAILS, args)
 
