@@ -1780,7 +1780,7 @@ def test_usage_args_reject_invalid_values(kwargs: dict[str, Any], message: str) 
         UsageArgs(**(base | kwargs))
 
 
-def test_usage_args_strip_ban_and_accept_single_day() -> None:
+def test_usage_args_strip_ban_and_accept_empty_range() -> None:
     args = UsageArgs(
         ban="0000 0000 0001",
         start_date=date(2026, 4, 1),
