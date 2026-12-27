@@ -3991,6 +3991,18 @@ def test_parse_invoice_details_requires_invoice_number() -> None:
         parse_invoice_details({"invoiceType": "PARTIAL_INVOICE"})
 
 
+def test_parse_invoice_details_counts_and_logs_skipped_energy(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.DEBUG, logger="aioengiebelgium.parsers"):
+        details = parse_invoice_details(
+            {"invoiceNumber": "7", "priceTable": {"energy": {"GAS": 4, "ELECTRICITY": {}}}}
+        )
+    assert [e.division for e in details.energy] == ["ELECTRICITY"]
+    assert details.skipped_entries == 1
+    assert "skipped 1 malformed invoice details energy entries" in caplog.text
+
+
 def test_parse_invoice_details_tolerates_missing_sections() -> None:
     details = parse_invoice_details({"invoiceNumber": "7", "priceTable": {"pNs": 4}})
     assert details == InvoiceDetails(invoice_id="7")
@@ -4002,6 +4014,8 @@ def test_parse_invoice_details_tolerates_missing_sections() -> None:
         pytest.param("202305", date(2023, 5, 1), id="compact"),
         pytest.param("2023-05", None, id="dashed"),
         pytest.param("202313", None, id="bad_month"),
+        pytest.param("20235", None, id="too_short"),
+        pytest.param("2023051", None, id="too_long"),
         pytest.param(202305, None, id="not_a_string"),
     ],
 )
@@ -4017,7 +4031,7 @@ def test_parse_invoice_details_reads_compact_prepayment_month(
 
 def test_parse_invoice_details_settlement_fixture(load_fixture: LoadFixture) -> None:
     details = parse_invoice_details(load_fixture("invoice_details_settlement.json"))
-    amounts = sum(e.amount or 0 for e in details.energy)
+    amounts = sum(e.cost.amount or 0 for e in details.energy)
     assert details.products_and_services is not None
     assert details.total == pytest.approx(amounts + (details.products_and_services.amount or 0))
     assert details.prepayment == pytest.approx(

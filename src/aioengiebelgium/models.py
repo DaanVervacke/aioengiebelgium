@@ -1804,26 +1804,26 @@ class InvoiceComposition:
 
 
 @dataclass(frozen=True, slots=True)
-class InvoiceDetailsEnergy:
-    """The euro amount of one division of an invoice, incl. VAT and minus the injection credit.
+class InvoiceDetailsAmount:
+    """A euro amount on an invoice incl. VAT, with the discount it already includes.
 
-    ``amount`` already includes ``discount``, which is zero or negative and only shows how
-    much of the amount was discount. ``injection`` is a flag such as
-    ``INJECTION_AND_CONSUMPTION``, not an amount.
+    ``discount`` is zero or negative and only shows how much of ``amount`` was discount.
     """
 
-    division: str
     amount: float | None = None
     discount: float | None = None
-    injection: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
-class InvoiceDetailsServices:
-    """Products and services of an invoice in euro incl. VAT. ``amount`` includes ``discount``."""
+class InvoiceDetailsEnergy:
+    """The cost of one division of an invoice, minus the injection credit.
 
-    amount: float | None = None
-    discount: float | None = None
+    ``injection`` is a flag such as ``INJECTION_AND_CONSUMPTION``, not an amount.
+    """
+
+    division: str
+    cost: InvoiceDetailsAmount
+    injection: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1846,19 +1846,17 @@ class InvoiceDeviation:
 class InvoiceDetails:
     """The price table of an invoice in euro incl. VAT, with its period and deducted prepayments.
 
-    ``total`` is the sum of the ``energy`` amounts and the ``products_and_services`` amount.
+    ``total`` is the sum of the ``energy`` cost amounts and the ``products_and_services`` amount.
     ``amount_due`` is ``total`` minus ``prepayment``, and ``prepayment`` is the sum of
     ``prepayments_deducted``. A prepayment invoice has no ``period_end``.
     """
 
     invoice_id: str
-    business_agreement_number: str | None = None
     invoice_type: str | None = None
-    service_component: str | None = None
     period_start: date | None = None
     period_end: date | None = None
     energy: tuple[InvoiceDetailsEnergy, ...] = ()
-    products_and_services: InvoiceDetailsServices | None = None
+    products_and_services: InvoiceDetailsAmount | None = None
     prepayment: float | None = None
     dunning: float | None = None
     trc_costs: float | None = None

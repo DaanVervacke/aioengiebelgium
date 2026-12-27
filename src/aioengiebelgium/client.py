@@ -618,7 +618,7 @@ class EngieBeClient:
         business_agreement_number: str,
         invoice_id: str,
     ) -> InvoiceDetails:
-        """Fetch the price table of an invoice: the amount per division, services and amount due."""
+        """Fetch the price table of an invoice."""
         args = BanInvoiceArgs(ban=business_agreement_number, invoice_id=invoice_id)
         return await self._call(INVOICE_DETAILS, args)
 

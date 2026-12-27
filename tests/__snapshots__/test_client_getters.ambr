@@ -3040,20 +3040,23 @@
 # name: test_getter_parses_payload_and_sends_expected_request[invoice_details_prepayment]
   InvoiceDetails(
     amount_due=91.86,
-    business_agreement_number='000000000001',
     consumption_deviations=tuple(
     ),
     dunning=0.0,
     energy=tuple(
       InvoiceDetailsEnergy(
-        amount=27.64,
-        discount=-7.16,
+        cost=InvoiceDetailsAmount(
+          amount=27.64,
+          discount=-7.16,
+        ),
         division='ELECTRICITY',
         injection=None,
       ),
       InvoiceDetailsEnergy(
-        amount=64.22,
-        discount=-7.16,
+        cost=InvoiceDetailsAmount(
+          amount=64.22,
+          discount=-7.16,
+        ),
         division='GAS',
         injection=None,
       ),
@@ -3067,11 +3070,10 @@
     ),
     price_deviations=tuple(
     ),
-    products_and_services=InvoiceDetailsServices(
+    products_and_services=InvoiceDetailsAmount(
       amount=0.0,
       discount=0.0,
     ),
-    service_component='OFFTAKE',
     skipped_entries=0,
     total=91.86,
     trc_costs=0.0,
@@ -3080,20 +3082,23 @@
 # name: test_getter_parses_payload_and_sends_expected_request[invoice_details_services]
   InvoiceDetails(
     amount_due=459.94,
-    business_agreement_number='000000000001',
     consumption_deviations=tuple(
     ),
     dunning=0.0,
     energy=tuple(
       InvoiceDetailsEnergy(
-        amount=153.04,
-        discount=0.0,
+        cost=InvoiceDetailsAmount(
+          amount=153.04,
+          discount=0.0,
+        ),
         division='ELECTRICITY',
         injection='INJECTION_AND_CONSUMPTION',
       ),
       InvoiceDetailsEnergy(
-        amount=145.55,
-        discount=0.0,
+        cost=InvoiceDetailsAmount(
+          amount=145.55,
+          discount=0.0,
+        ),
         division='GAS',
         injection='INJECTION_AND_CONSUMPTION',
       ),
@@ -3107,11 +3112,10 @@
     ),
     price_deviations=tuple(
     ),
-    products_and_services=InvoiceDetailsServices(
+    products_and_services=InvoiceDetailsAmount(
       amount=161.35,
       discount=-17.93,
     ),
-    service_component='CONSTRAINT_COMMERCIALIZATION_OF_INJECTION',
     skipped_entries=0,
     total=459.94,
     trc_costs=0.0,
@@ -3120,7 +3124,6 @@
 # name: test_getter_parses_payload_and_sends_expected_request[invoice_details_settlement]
   InvoiceDetails(
     amount_due=286.03,
-    business_agreement_number='000000000001',
     consumption_deviations=tuple(
       InvoiceDeviation(
         deviation='INCREASE',
@@ -3142,14 +3145,18 @@
     dunning=0.0,
     energy=tuple(
       InvoiceDetailsEnergy(
-        amount=503.65,
-        discount=-127.73,
+        cost=InvoiceDetailsAmount(
+          amount=503.65,
+          discount=-127.73,
+        ),
         division='ELECTRICITY',
         injection=None,
       ),
       InvoiceDetailsEnergy(
-        amount=609.12,
-        discount=0.0,
+        cost=InvoiceDetailsAmount(
+          amount=609.12,
+          discount=0.0,
+        ),
         division='GAS',
         injection=None,
       ),
@@ -3207,11 +3214,10 @@
         division='GAS',
       ),
     ),
-    products_and_services=InvoiceDetailsServices(
+    products_and_services=InvoiceDetailsAmount(
       amount=0.0,
       discount=0.0,
     ),
-    service_component='COMPENSATION',
     skipped_entries=0,
     total=1112.77,
     trc_costs=0.0,

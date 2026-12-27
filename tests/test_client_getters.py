@@ -2274,7 +2274,10 @@ async def test_invoice_404_raises_not_found_error(
         m.get(re.compile(rf"^{re.escape(_invoice_url())}/.*$"), status=HTTPStatus.NOT_FOUND)
         async with aiohttp.ClientSession() as session:
             client = EngieBeClient(session, access_token=_TOKEN)
-            with pytest.raises(EngieBeInvoiceNotFoundError, match="700000000001") as excinfo:
+            with pytest.raises(
+                EngieBeInvoiceNotFoundError,
+                match=f"Invoice 700000000001 not found for business agreement {_BAN}",
+            ) as excinfo:
                 await call(client)
     assert excinfo.value.status == HTTPStatus.NOT_FOUND
     assert isinstance(excinfo.value.__cause__, EngieBeCommunicationError)
@@ -2296,12 +2299,15 @@ async def test_invoice_404_raises_not_found_error(
         ),
     ],
 )
-async def test_invoice_details_errors_stay_generic(
+async def test_invoice_400_and_500_stay_generic(
     status: HTTPStatus,
     path: str,
     call: Callable[[EngieBeClient], Awaitable[object]],
 ) -> None:
-    """The 500 ENGIE sends for an unsettled invoice is not mapped, since outages look the same."""
+    """A 400 or 500 from consumption-details or invoice-details stays generic.
+
+    An outage answers 500 too, so the status alone says nothing about the invoice.
+    """
     with aioresponses() as m:
         m.get(_any_query(_invoice_url() + "/" + path), status=status)
         async with aiohttp.ClientSession() as session:
