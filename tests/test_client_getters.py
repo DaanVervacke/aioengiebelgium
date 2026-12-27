@@ -37,6 +37,7 @@ from aioengiebelgium._endpoints import (
     MonthArgs,
     PeaksArgs,
     PeaksRangeArgs,
+    PricesArgs,
     SolarArgs,
     UsageArgs,
     VehicleArgs,
@@ -153,6 +154,15 @@ _WIRE_CASES: dict[str, tuple[_WireCase, ...]] = {
             request_method="GET",
             url=_PRICES_URL,
             expected_params={"maxGranularity": "MONTHLY"},
+            expected_user_agent=USER_AGENT_BROWSER,
+        ),
+        _WireCase(
+            id="prices_single_ean",
+            fixture_name="prices_single_ean.json",
+            call=lambda c: c.async_get_prices(_BAN, ean=_EAN),
+            request_method="GET",
+            url=_PRICES_URL,
+            expected_params={"maxGranularity": "MONTHLY", "ean": _EAN},
             expected_user_agent=USER_AGENT_BROWSER,
         ),
     ),
@@ -1454,6 +1464,29 @@ async def test_client_typo_is_caught_as_engie_be_error() -> None:
 def test_solar_args_reject_malformed_delivery_point_id(delivery_point_id: str) -> None:
     with pytest.raises(ValueError, match="delivery point id must be digits"):
         SolarArgs(ban=_BAN, delivery_point_id=delivery_point_id)
+
+
+@pytest.mark.parametrize(
+    "ean",
+    ["541448860000000001", "541448860000000001_id1", " 541448860000000001_ID1", ""],
+)
+def test_prices_args_reject_ean_without_delivery_point_suffix(ean: str) -> None:
+    with pytest.raises(ValueError, match="delivery point id must be digits"):
+        PricesArgs(ban=_BAN, ean=ean)
+
+
+async def test_get_prices_rejects_bare_ean_before_request() -> None:
+    with aioresponses() as m:
+        async with EngieBeClient(access_token=_TOKEN) as client:
+            with pytest.raises(EngieBeInvalidArgumentsError):
+                await client.async_get_prices(_BAN, ean="541448860000000001")
+        assert not m.requests
+
+
+def test_prices_args_strip_ban_and_keep_ean() -> None:
+    args = PricesArgs(ban="0000 0000 0001", ean=_EAN)
+    assert args.ban == "000000000001"
+    assert args.ean == _EAN
 
 
 def test_can_args_strip_spaces_and_reject_non_digits() -> None:

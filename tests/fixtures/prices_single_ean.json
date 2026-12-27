@@ -1,0 +1,96 @@
+{
+  "items": [
+    {
+      "ean": "541448860000000001_ID1",
+      "prices": [
+        {
+          "from": "2026-10-01",
+          "to": "2026-11-01",
+          "vatTariff": 0.06,
+          "proportionalPriceConfigurations": {
+            "offtake": [
+              {
+                "timeOfUseSlotCode": "TOTAL_HOURS",
+                "priceValue": 0.242163996,
+                "priceValueInEuroPerKWH": 0.242,
+                "priceValueExclVATInEuroPerKWH": 0.228,
+                "priceValueInEurocentPerKWH": 24.216,
+                "priceValueExclVATInEuroCentPerKWH": 22.846,
+                "priceValueExclVAT": 0.2284566
+              }
+            ],
+            "injection": [
+              {
+                "timeOfUseSlotCode": "TOTAL_HOURS",
+                "priceValue": 0.07630536,
+                "priceValueInEuroPerKWH": 0.076,
+                "priceValueExclVATInEuroPerKWH": 0.076,
+                "priceValueInEurocentPerKWH": 7.631,
+                "priceValueExclVATInEuroCentPerKWH": 7.631,
+                "priceValueExclVAT": 0.07630536
+              }
+            ]
+          }
+        },
+        {
+          "from": "2026-11-01",
+          "to": "2026-12-01",
+          "vatTariff": 0.06,
+          "proportionalPriceConfigurations": {
+            "offtake": [
+              {
+                "timeOfUseSlotCode": "TOTAL_HOURS",
+                "priceValue": 0.27728646,
+                "priceValueInEuroPerKWH": 0.277,
+                "priceValueExclVATInEuroPerKWH": 0.262,
+                "priceValueInEurocentPerKWH": 27.729,
+                "priceValueExclVATInEuroCentPerKWH": 26.159,
+                "priceValueExclVAT": 0.261591
+              }
+            ],
+            "injection": [
+              {
+                "timeOfUseSlotCode": "TOTAL_HOURS",
+                "priceValue": 0.09057,
+                "priceValueInEuroPerKWH": 0.091,
+                "priceValueExclVATInEuroPerKWH": 0.091,
+                "priceValueInEurocentPerKWH": 9.057,
+                "priceValueExclVATInEuroCentPerKWH": 9.057,
+                "priceValueExclVAT": 0.09057
+              }
+            ]
+          }
+        },
+        {
+          "from": "2026-12-01",
+          "to": "2026-12-29",
+          "vatTariff": 0.06,
+          "proportionalPriceConfigurations": {
+            "offtake": [
+              {
+                "timeOfUseSlotCode": "TOTAL_HOURS",
+                "priceValue": 0.297636976,
+                "priceValueInEuroPerKWH": 0.298,
+                "priceValueExclVATInEuroPerKWH": 0.281,
+                "priceValueInEurocentPerKWH": 29.764,
+                "priceValueExclVATInEuroCentPerKWH": 28.079,
+                "priceValueExclVAT": 0.2807896
+              }
+            ],
+            "injection": [
+              {
+                "timeOfUseSlotCode": "TOTAL_HOURS",
+                "priceValue": 0.09883516,
+                "priceValueInEuroPerKWH": 0.099,
+                "priceValueExclVATInEuroPerKWH": 0.099,
+                "priceValueInEurocentPerKWH": 9.884,
+                "priceValueExclVATInEuroCentPerKWH": 9.884,
+                "priceValueExclVAT": 0.09883516
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

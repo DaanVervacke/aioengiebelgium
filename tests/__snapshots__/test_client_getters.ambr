@@ -4318,6 +4318,99 @@
     skipped_entries=0,
   )
 # ---
+# name: test_getter_parses_payload_and_sends_expected_request[prices_single_ean]
+  PricesResponse(
+    items=tuple(
+      EanPrices(
+        ean='541448860000000001_ID1',
+        periods=tuple(
+          PricePeriod(
+            injection=tuple(
+              PriceSlot(
+                price_value=0.07630536,
+                price_value_excl_vat=0.07630536,
+                price_value_excl_vat_in_euro_per_kwh=0.076,
+                price_value_excl_vat_in_eurocent_per_kwh=7.631,
+                price_value_in_euro_per_kwh=0.076,
+                price_value_in_eurocent_per_kwh=7.631,
+                time_of_use_slot_code='TOTAL_HOURS',
+              ),
+            ),
+            offtake=tuple(
+              PriceSlot(
+                price_value=0.242163996,
+                price_value_excl_vat=0.2284566,
+                price_value_excl_vat_in_euro_per_kwh=0.228,
+                price_value_excl_vat_in_eurocent_per_kwh=22.846,
+                price_value_in_euro_per_kwh=0.242,
+                price_value_in_eurocent_per_kwh=24.216,
+                time_of_use_slot_code='TOTAL_HOURS',
+              ),
+            ),
+            valid_from=datetime.date(2026, 10, 1),
+            valid_to=datetime.date(2026, 11, 1),
+            vat_tariff=0.06,
+          ),
+          PricePeriod(
+            injection=tuple(
+              PriceSlot(
+                price_value=0.09057,
+                price_value_excl_vat=0.09057,
+                price_value_excl_vat_in_euro_per_kwh=0.091,
+                price_value_excl_vat_in_eurocent_per_kwh=9.057,
+                price_value_in_euro_per_kwh=0.091,
+                price_value_in_eurocent_per_kwh=9.057,
+                time_of_use_slot_code='TOTAL_HOURS',
+              ),
+            ),
+            offtake=tuple(
+              PriceSlot(
+                price_value=0.27728646,
+                price_value_excl_vat=0.261591,
+                price_value_excl_vat_in_euro_per_kwh=0.262,
+                price_value_excl_vat_in_eurocent_per_kwh=26.159,
+                price_value_in_euro_per_kwh=0.277,
+                price_value_in_eurocent_per_kwh=27.729,
+                time_of_use_slot_code='TOTAL_HOURS',
+              ),
+            ),
+            valid_from=datetime.date(2026, 11, 1),
+            valid_to=datetime.date(2026, 12, 1),
+            vat_tariff=0.06,
+          ),
+          PricePeriod(
+            injection=tuple(
+              PriceSlot(
+                price_value=0.09883516,
+                price_value_excl_vat=0.09883516,
+                price_value_excl_vat_in_euro_per_kwh=0.099,
+                price_value_excl_vat_in_eurocent_per_kwh=9.884,
+                price_value_in_euro_per_kwh=0.099,
+                price_value_in_eurocent_per_kwh=9.884,
+                time_of_use_slot_code='TOTAL_HOURS',
+              ),
+            ),
+            offtake=tuple(
+              PriceSlot(
+                price_value=0.297636976,
+                price_value_excl_vat=0.2807896,
+                price_value_excl_vat_in_euro_per_kwh=0.281,
+                price_value_excl_vat_in_eurocent_per_kwh=28.079,
+                price_value_in_euro_per_kwh=0.298,
+                price_value_in_eurocent_per_kwh=29.764,
+                time_of_use_slot_code='TOTAL_HOURS',
+              ),
+            ),
+            valid_from=datetime.date(2026, 12, 1),
+            valid_to=datetime.date(2026, 12, 29),
+            vat_tariff=0.06,
+          ),
+        ),
+      ),
+    ),
+    skipped_entries=0,
+  )
+# ---
 # name: test_getter_parses_payload_and_sends_expected_request[reward_balance]
   RewardBalanceDetails(
     open_amount=0.5,

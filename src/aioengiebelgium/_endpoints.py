@@ -409,6 +409,24 @@ class PeaksRangeArgs(EanArgs):
 
 
 @dataclass(frozen=True, slots=True)
+class PricesArgs:
+    ban: str
+    ean: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "ban", _clean_ban(self.ban))
+        if self.ean is not None:
+            _validate_delivery_point_id(self.ean)
+
+
+def _prices_params(args: PricesArgs) -> dict[str, str]:
+    params = {"maxGranularity": "MONTHLY"}
+    if args.ean is not None:
+        params["ean"] = args.ean
+    return params
+
+
+@dataclass(frozen=True, slots=True)
 class ContractsArgs:
     ban: str
     include_inactive: bool
@@ -571,11 +589,11 @@ def _update_session_charge_settings_body(args: UpdateSessionChargeSettingsArgs) 
     }
 
 
-PRICES: Endpoint[BanArgs, PricesResponse] = Endpoint(
+PRICES: Endpoint[PricesArgs, PricesResponse] = Endpoint(
     name="prices",
     method="GET",
     url=lambda a: f"{BILLING_BASE_URL}/business-agreements/{a.ban}/supplier-energy-prices",
-    params={"maxGranularity": "MONTHLY"},
+    params=_prices_params,
     user_agent=USER_AGENT_BROWSER,
     parse=lambda raw, _a: parse_prices(raw),
 )
