@@ -21,6 +21,7 @@ from aioengiebelgium import _endpoints
 from aioengiebelgium._endpoints import (
     CATALOG,
     BanArgs,
+    BanInvoiceArgs,
     CanArgs,
     CanDateRangeArgs,
     ChargingSessionArgs,
@@ -100,6 +101,10 @@ _ENERGY_SCORE_URL = f"{ENERGY_INSIGHTS_V2_BASE_URL}/business-agreements/{_BAN}/e
 _ENERGY_CONTRACTS_URL = (
     f"{BUSINESS_AGREEMENTS_BASE_URL}/business-agreements/{_BAN}/energy-contracts"
 )
+
+
+def _invoice_url(invoice_id: str = "700000000001") -> str:
+    return f"{BILLING_BASE_URL}/business-agreements/{_BAN}/invoices/{invoice_id}"
 
 
 def _any_query(url: str) -> re.Pattern[str]:
@@ -1159,6 +1164,26 @@ _WIRE_CASES: dict[str, tuple[_WireCase, ...]] = {
             expected_bytes=b"%PDF-1.4 fake invoice bytes",
         ),
     ),
+    "invoice_consumption_details": (
+        _WireCase(
+            id="invoice_consumption_details_dual_fuel",
+            fixture_name="invoice_consumption_details_dual_fuel.json",
+            call=lambda c: c.async_get_invoice_consumption_details(_BAN, "700000000001"),
+            request_method="GET",
+            url=_invoice_url() + "/consumption-details",
+            expected_params={},
+            expected_user_agent=USER_AGENT_BROWSER,
+        ),
+        _WireCase(
+            id="invoice_consumption_details_correction",
+            fixture_name="invoice_consumption_details_correction.json",
+            call=lambda c: c.async_get_invoice_consumption_details(_BAN, "700000000002"),
+            request_method="GET",
+            url=_invoice_url("700000000002") + "/consumption-details",
+            expected_params={},
+            expected_user_agent=USER_AGENT_BROWSER,
+        ),
+    ),
     "charging_sessions_export": (
         _WireCase(
             id="charging_sessions_export_xlsx",
@@ -2113,6 +2138,27 @@ def test_invoice_args_reject_non_digit_id() -> None:
     with pytest.raises(ValueError, match="invoice id must be digits"):
         InvoiceArgs(invoice_id="abc")
     assert InvoiceArgs(invoice_id="700 000 000 001").invoice_id == "700000000001"
+
+
+def test_ban_invoice_args_clean_and_reject_non_digits() -> None:
+    args = BanInvoiceArgs(ban="000 000 000 001", invoice_id="700 000 000 001")
+    assert (args.ban, args.invoice_id) == ("000000000001", "700000000001")
+    with pytest.raises(ValueError, match="business agreement number must be digits"):
+        BanInvoiceArgs(ban="abc", invoice_id="700000000001")
+    with pytest.raises(ValueError, match="invoice id must be digits"):
+        BanInvoiceArgs(ban=_BAN, invoice_id="abc")
+
+
+@pytest.mark.parametrize("status", [HTTPStatus.BAD_REQUEST, HTTPStatus.INTERNAL_SERVER_ERROR])
+async def test_invoice_consumption_details_errors_stay_generic(status: HTTPStatus) -> None:
+    """The 500 ENGIE sends for an unsettled invoice is not mapped, since outages look the same."""
+    with aioresponses() as m:
+        m.get(_any_query(_invoice_url() + "/consumption-details"), status=status)
+        async with aiohttp.ClientSession() as session:
+            client = EngieBeClient(session, access_token=_TOKEN)
+            with pytest.raises(EngieBeCommunicationError) as excinfo:
+                await client.async_get_invoice_consumption_details(_BAN, "700000000001")
+    assert excinfo.value.status == status
 
 
 def test_export_args_reject_reversed_range() -> None:

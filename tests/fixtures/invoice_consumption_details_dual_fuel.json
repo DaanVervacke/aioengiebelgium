@@ -1,0 +1,88 @@
+{
+  "invoiceConsumptionItems": [
+    {
+      "consumptionTotal": 419,
+      "division": "ELECTRICITY",
+      "ean": "541448820000000001_ID1",
+      "eanConsumption": [
+        {
+          "consumption": 419,
+          "consumptionPercentage": 100,
+          "gridId": "FLUVIUS_WEST",
+          "registerType": "CONSUMPTION_TOTAL_HOURS"
+        }
+      ],
+      "eanIndex": [
+        {
+          "meterNumber": "0001",
+          "meterType": "DUAL",
+          "registers": [
+            {
+              "currentIndex": 1000,
+              "indexType": "REAL",
+              "meteringDirection": "INJECTION",
+              "registerType": "LOW_LOAD_HOURS"
+            },
+            {
+              "currentIndex": 2000,
+              "indexType": "REAL",
+              "meteringDirection": "OFFTAKE",
+              "registerType": "LOW_LOAD_HOURS"
+            },
+            {
+              "currentIndex": 3000,
+              "indexType": "REAL",
+              "meteringDirection": "OFFTAKE",
+              "registerType": "HIGH_LOAD_HOURS"
+            },
+            {
+              "currentIndex": 4000,
+              "indexType": "REAL",
+              "meteringDirection": "INJECTION",
+              "registerType": "HIGH_LOAD_HOURS"
+            }
+          ]
+        }
+      ],
+      "electricVehicle": false,
+      "endDate": "2026-11-30",
+      "invoiceNumber": "700000000001",
+      "meterReadDate": "2026-11-30",
+      "numberDays": 29,
+      "startDate": "2026-11-01"
+    },
+    {
+      "consumptionTotal": 2171,
+      "division": "GAS",
+      "ean": "541448860000000001_ID1",
+      "eanConsumption": [
+        {
+          "consumption": 2171,
+          "consumptionPercentage": 100,
+          "gridId": "FLUVIUS_WEST_G",
+          "registerType": "TOTAL_HOURS"
+        }
+      ],
+      "eanIndex": [
+        {
+          "meterNumber": "0002",
+          "meterType": "NORMAL",
+          "registers": [
+            {
+              "currentIndex": 1000,
+              "indexType": "REAL",
+              "meteringDirection": "OFFTAKE",
+              "registerType": "TOTAL_HOURS"
+            }
+          ]
+        }
+      ],
+      "electricVehicle": false,
+      "endDate": "2026-11-30",
+      "invoiceNumber": "700000000001",
+      "meterReadDate": "2026-11-30",
+      "numberDays": 29,
+      "startDate": "2026-11-01"
+    }
+  ]
+}

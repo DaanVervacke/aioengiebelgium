@@ -1669,6 +1669,60 @@ class InvoicesPage:
 
 
 @dataclass(frozen=True, slots=True)
+class InvoiceRegisterConsumption:
+    """The kWh one register used in the invoice period."""
+
+    register_type: str | None = None
+    consumption: float | None = None
+    consumption_percentage: float | None = None
+    grid_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class InvoiceMeterRegister:
+    """One register reading at the end of the invoice period, in kWh or in m3 for gas."""
+
+    register_type: str | None = None
+    metering_direction: str | None = None
+    index_type: str | None = None
+    current_index: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class InvoiceMeter:
+    """A meter of the invoice period with its register readings."""
+
+    meter_number: str | None = None
+    meter_type: str | None = None
+    registers: tuple[InvoiceMeterRegister, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class InvoiceConsumptionItem:
+    """Offtake kWh of one EAN on a settlement invoice, with no injection subtracted."""
+
+    invoice_id: str
+    division: str
+    ean: str | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+    meter_read_date: date | None = None
+    number_days: int | None = None
+    consumption_total: float | None = None
+    electric_vehicle: bool = False
+    registers: tuple[InvoiceRegisterConsumption, ...] = ()
+    meters: tuple[InvoiceMeter, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class InvoiceConsumptionDetails:
+    """Response from the invoice consumption-details endpoint, one item per EAN."""
+
+    items: tuple[InvoiceConsumptionItem, ...] = ()
+    skipped_entries: int = 0
+
+
+@dataclass(frozen=True, slots=True)
 class AssetBrand:
     """A vehicle or charger brand of the EV catalog."""
 

@@ -1,0 +1,36 @@
+{
+  "invoiceConsumptionItems": [
+    {
+      "consumptionTotal": -132,
+      "division": "ELECTRICITY",
+      "ean": "541448820000000001_ID1",
+      "eanConsumption": [
+        {
+          "consumptionPercentage": 0,
+          "gridId": "FLUVIUS_WEST",
+          "registerType": "INJECTION_TOTAL_HOURS"
+        }
+      ],
+      "eanIndex": [
+        {
+          "meterNumber": "0001",
+          "meterType": "NORMAL",
+          "registers": [
+            {
+              "currentIndex": 1000,
+              "indexType": "REAL",
+              "meteringDirection": "OFFTAKE",
+              "registerType": "TOTAL_HOURS"
+            }
+          ]
+        }
+      ],
+      "electricVehicle": false,
+      "endDate": "2025-06-30",
+      "invoiceNumber": "700000000002",
+      "meterReadDate": "2025-06-30",
+      "numberDays": 135,
+      "startDate": "2025-02-15"
+    }
+  ]
+}

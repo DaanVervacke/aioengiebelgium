@@ -60,6 +60,7 @@ from .models import (
     HappyHourEvent,
     HappyHourMonthReport,
     HappyHourServiceStatus,
+    InvoiceConsumptionDetails,
     InvoicesPage,
     MeteringServicePointsResponse,
     MeterReadsResponse,
@@ -100,6 +101,7 @@ from .parsers import (
     parse_happy_hour_event,
     parse_happy_hour_month_report,
     parse_happy_hour_service_status,
+    parse_invoice_consumption_details,
     parse_invoices,
     parse_meter_reads,
     parse_monthly_billed_budget,
@@ -531,6 +533,16 @@ class InvoiceArgs:
 
 
 @dataclass(frozen=True, slots=True)
+class BanInvoiceArgs:
+    ban: str
+    invoice_id: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "ban", _clean_ban(self.ban))
+        object.__setattr__(self, "invoice_id", _clean_digits("invoice id", self.invoice_id))
+
+
+@dataclass(frozen=True, slots=True)
 class ExportArgs:
     can: str
     start_date: date
@@ -942,6 +954,19 @@ INVOICE_DOCUMENT: Endpoint[InvoiceArgs, bytes] = Endpoint(
     parse=lambda raw, _a: raw,
 )
 
+
+def _invoice_url(args: BanInvoiceArgs) -> str:
+    return f"{BILLING_BASE_URL}/business-agreements/{args.ban}/invoices/{args.invoice_id}"
+
+
+INVOICE_CONSUMPTION_DETAILS: Endpoint[BanInvoiceArgs, InvoiceConsumptionDetails] = Endpoint(
+    name="invoice_consumption_details",
+    method="GET",
+    url=lambda a: f"{_invoice_url(a)}/consumption-details",
+    user_agent=USER_AGENT_BROWSER,
+    parse=lambda raw, _a: parse_invoice_consumption_details(raw),
+)
+
 CHARGING_SESSIONS_EXPORT: Endpoint[ExportArgs, bytes] = Endpoint(
     name="charging_sessions_export",
     method="GET",
@@ -1032,6 +1057,7 @@ CATALOG: tuple[Endpoint[Any, Any], ...] = (
     CUSTOMER_ACCOUNT_USER_INVITATIONS,
     INVOICES,
     INVOICE_DOCUMENT,
+    INVOICE_CONSUMPTION_DETAILS,
     CHARGING_SESSIONS_EXPORT,
     ASSET_BRANDS,
     COMMUNICATION_PREFERENCES,
