@@ -78,7 +78,8 @@ docs: |-
   only be retrieved for invoices with an end date". Prepayments
   (PARTIAL_INVOICE) do, and so can a PERIODIC_INVOICE. The client
   raises EngieBeInvoiceNotSettledError for it. An invoice of another
-  BAN answers 404.
+  BAN answers 404, which the client raises as
+  EngieBeInvoiceNotFoundError.
 
   energyComponent, greenComponent and gridComponent are excl. VAT.
   taxComponent holds the levies plus the VAT of the whole division, so

@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from functools import partial
 from itertools import pairwise
 from types import MappingProxyType
 from typing import Any, Literal
@@ -87,6 +88,11 @@ from .models import (
     InvoiceCompositionComponent,
     InvoiceConsumptionDetails,
     InvoiceConsumptionItem,
+    InvoiceDeductedPrepayment,
+    InvoiceDetails,
+    InvoiceDetailsAmount,
+    InvoiceDetailsEnergy,
+    InvoiceDeviation,
     InvoiceDocument,
     InvoiceMeter,
     InvoiceMeterRegister,
@@ -221,6 +227,13 @@ def _as_year_month(value: Any) -> date | None:
         return None
 
 
+def _as_compact_year_month(value: Any) -> date | None:
+    """Parse a ``YYYYMM`` wire value into the month's start date."""
+    if not isinstance(value, str):
+        return None
+    return _as_year_month(f"{value[:4]}-{value[4:]}")
+
+
 def _as_aware_datetime(value: Any) -> datetime | None:
     """Parse an ISO datetime string, returning None for naive or invalid input."""
     if not isinstance(value, str):
@@ -248,9 +261,13 @@ def _parse_items_counted[T](
             n_skipped += 1
             continue
         items.append(item)
-    if n_skipped:
-        _LOGGER.debug("skipped %d malformed %s entries", n_skipped, label)
+    _log_skipped(n_skipped, label)
     return items, n_skipped
+
+
+def _log_skipped(count: int, label: str) -> None:
+    if count:
+        _LOGGER.debug("skipped %d malformed %s entries", count, label)
 
 
 @dataclass(slots=True)
@@ -684,8 +701,7 @@ def parse_happy_hour_event(data: dict[str, Any]) -> HappyHourEvent:
             n_skipped += 1
             continue
         windows.append(window)
-    if n_skipped:
-        _LOGGER.debug("skipped %d malformed happy hour window entries", n_skipped)
+    _log_skipped(n_skipped, "happy hour window")
     windows.sort(key=lambda w: w.start)
     return HappyHourEvent(windows=tuple(windows), skipped_entries=n_skipped)
 
@@ -1569,8 +1585,7 @@ def parse_happy_hour_eligibility(data: dict[str, Any]) -> HappyHourEligibility:
     candidates = raw_reasons if isinstance(raw_reasons, list) else []
     reasons = tuple(reason for reason in candidates if isinstance(reason, str) and reason)
     skipped = len(candidates) - len(reasons)
-    if skipped:
-        _LOGGER.debug("skipped %d malformed happy hour eligibility reason entries", skipped)
+    _log_skipped(skipped, "happy hour eligibility reason")
     return HappyHourEligibility(
         eligible=_as_bool_or_none(data.get("eligible")),
         reasons=reasons,
@@ -2085,6 +2100,91 @@ def parse_invoice_composition(data: dict[str, Any], *, division: str) -> Invoice
         green=_parse_composition_component(data.get("greenComponent")),
         grid=_parse_composition_component(data.get("gridComponent")),
         tax=_parse_composition_component(data.get("taxComponent")),
+    )
+
+
+def _parse_invoice_details_amount(raw: dict[str, Any]) -> InvoiceDetailsAmount:
+    return InvoiceDetailsAmount(
+        amount=_as_float_or_none(raw.get("amount")),
+        discount=_as_float_or_none(raw.get("discount")),
+    )
+
+
+def _parse_invoice_details_energy(data: Any) -> list[InvoiceDetailsEnergy]:
+    raw_energy = _as_object(data)
+    entries = [(division, raw) for division, raw in raw_energy.items() if isinstance(raw, dict)]
+    skipped = len(raw_energy) - len(entries)
+    _log_skipped(skipped, "invoice details energy")
+    _record_nested_skips(skipped)
+    return [
+        InvoiceDetailsEnergy(
+            division=division,
+            cost=_parse_invoice_details_amount(raw),
+            injection=_as_str_or_none(raw.get("injection")),
+        )
+        for division, raw in entries
+    ]
+
+
+def _parse_deducted_prepayment(raw: dict[str, Any]) -> InvoiceDeductedPrepayment:
+    return InvoiceDeductedPrepayment(
+        month=_as_compact_year_month(raw.get("partialInvoiceDate")),
+        amount=_as_float_or_none(raw.get("amount")),
+    )
+
+
+def _parse_deviation(
+    division_key: str, deviation_key: str, raw: dict[str, Any]
+) -> InvoiceDeviation:
+    return InvoiceDeviation(
+        division=_as_str_or_none(raw.get(division_key)),
+        deviation=_as_str_or_none(raw.get(deviation_key)),
+    )
+
+
+def parse_invoice_details(data: dict[str, Any]) -> InvoiceDetails:
+    """Parse the invoices/{id}/invoice-details response, raising without an invoiceNumber."""
+    invoice_id = _as_str_or_none(data.get("invoiceNumber"))
+    if invoice_id is None:
+        msg = "invoice details have no invoiceNumber"
+        raise EngieBeInvalidResponseError(msg)
+    circle = _as_object(data.get("invoiceCircle"))
+    table = _as_object(data.get("priceTable"))
+    shock = _as_object(data.get("invoiceShock"))
+    services = table.get("pNs")
+    with _tally_nested_skips() as nested:
+        energy = _parse_invoice_details_energy(table.get("energy"))
+        deducted = _parse_items(
+            data.get("partialInvoicesDeducted"), _parse_deducted_prepayment, "deducted prepayment"
+        )
+        price_deviations = _parse_items(
+            shock.get("priceAdjustment"),
+            partial(_parse_deviation, "priceDivision", "priceDeviation"),
+            "price deviation",
+        )
+        consumption_deviations = _parse_items(
+            shock.get("yearlyConsumption"),
+            partial(_parse_deviation, "consumptionDivision", "consumptionDeviation"),
+            "consumption deviation",
+        )
+    return InvoiceDetails(
+        invoice_id=invoice_id,
+        invoice_type=_as_str_or_none(data.get("invoiceType")),
+        period_start=_as_date(circle.get("periodStartDate")),
+        period_end=_as_date(circle.get("periodEndDate")),
+        energy=tuple(energy),
+        products_and_services=(
+            _parse_invoice_details_amount(services) if isinstance(services, dict) else None
+        ),
+        prepayment=_as_float_or_none(table.get("prepayment")),
+        dunning=_as_float_or_none(table.get("dunning")),
+        trc_costs=_as_float_or_none(table.get("trcCosts")),
+        total=_as_float_or_none(table.get("total")),
+        amount_due=_as_float_or_none(table.get("amountDue")),
+        prepayments_deducted=tuple(deducted),
+        price_deviations=tuple(price_deviations),
+        consumption_deviations=tuple(consumption_deviations),
+        skipped_entries=nested.count,
     )
 
 

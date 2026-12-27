@@ -47,6 +47,7 @@ from aioengiebelgium.models import (
     HappyHourEligibility,
     HappyHourServiceStatus,
     InvoiceCompositionComponent,
+    InvoiceDetails,
     SimulatedCost,
     SimulatedEnergy,
     SimulatedFlow,
@@ -86,6 +87,7 @@ from aioengiebelgium.parsers import (
     parse_happy_hour_service_status,
     parse_invoice_composition,
     parse_invoice_consumption_details,
+    parse_invoice_details,
     parse_invoices,
     parse_meter_reads,
     parse_monthly_billed_budget,
@@ -3352,6 +3354,26 @@ _DAY_END = "2026-10-02T00:00:00+02:00"
             },
             id="invoice_meter_registers",
         ),
+        pytest.param(
+            parse_invoice_details,
+            {"invoiceNumber": "7", "priceTable": {"energy": {"GAS": {"amount": 1}, "X": 4}}},
+            id="invoice_details_energy",
+        ),
+        pytest.param(
+            parse_invoice_details,
+            {"invoiceNumber": "7", "partialInvoicesDeducted": [{"amount": 1}, 4]},
+            id="invoice_deducted_prepayments",
+        ),
+        pytest.param(
+            parse_invoice_details,
+            {"invoiceNumber": "7", "invoiceShock": {"priceAdjustment": [4]}},
+            id="invoice_price_deviations",
+        ),
+        pytest.param(
+            parse_invoice_details,
+            {"invoiceNumber": "7", "invoiceShock": {"yearlyConsumption": [4]}},
+            id="invoice_consumption_deviations",
+        ),
     ],
 )
 def test_nested_malformed_entries_count_as_skipped(
@@ -3962,6 +3984,60 @@ def test_parse_invoice_consumption_details_correction_fixture(load_fixture: Load
     (register,) = item.registers
     assert register.register_type == "INJECTION_TOTAL_HOURS"
     assert register.consumption is None
+
+
+def test_parse_invoice_details_requires_invoice_number() -> None:
+    with pytest.raises(EngieBeInvalidResponseError, match="invoiceNumber"):
+        parse_invoice_details({"invoiceType": "PARTIAL_INVOICE"})
+
+
+def test_parse_invoice_details_counts_and_logs_skipped_energy(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.DEBUG, logger="aioengiebelgium.parsers"):
+        details = parse_invoice_details(
+            {"invoiceNumber": "7", "priceTable": {"energy": {"GAS": 4, "ELECTRICITY": {}}}}
+        )
+    assert [e.division for e in details.energy] == ["ELECTRICITY"]
+    assert details.skipped_entries == 1
+    assert "skipped 1 malformed invoice details energy entries" in caplog.text
+
+
+def test_parse_invoice_details_tolerates_missing_sections() -> None:
+    details = parse_invoice_details({"invoiceNumber": "7", "priceTable": {"pNs": 4}})
+    assert details == InvoiceDetails(invoice_id="7")
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        pytest.param("202305", date(2023, 5, 1), id="compact"),
+        pytest.param("2023-05", None, id="dashed"),
+        pytest.param("202313", None, id="bad_month"),
+        pytest.param("20235", None, id="too_short"),
+        pytest.param("2023051", None, id="too_long"),
+        pytest.param(202305, None, id="not_a_string"),
+    ],
+)
+def test_parse_invoice_details_reads_compact_prepayment_month(
+    value: object, expected: date | None
+) -> None:
+    details = parse_invoice_details(
+        {"invoiceNumber": "7", "partialInvoicesDeducted": [{"partialInvoiceDate": value}]}
+    )
+    (prepayment,) = details.prepayments_deducted
+    assert prepayment.month == expected
+
+
+def test_parse_invoice_details_settlement_fixture(load_fixture: LoadFixture) -> None:
+    details = parse_invoice_details(load_fixture("invoice_details_settlement.json"))
+    amounts = sum(e.cost.amount or 0 for e in details.energy)
+    assert details.products_and_services is not None
+    assert details.total == pytest.approx(amounts + (details.products_and_services.amount or 0))
+    assert details.prepayment == pytest.approx(
+        sum(p.amount or 0 for p in details.prepayments_deducted)
+    )
+    assert details.amount_due == pytest.approx((details.total or 0) - (details.prepayment or 0))
 
 
 def test_parse_user_invitations_passthrough_and_skip() -> None:

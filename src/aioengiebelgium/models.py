@@ -1804,6 +1804,71 @@ class InvoiceComposition:
 
 
 @dataclass(frozen=True, slots=True)
+class InvoiceDetailsAmount:
+    """A euro amount on an invoice incl. VAT, with the discount it already includes.
+
+    ``discount`` is zero or negative and only shows how much of ``amount`` was discount.
+    """
+
+    amount: float | None = None
+    discount: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class InvoiceDetailsEnergy:
+    """The cost of one division of an invoice, minus the injection credit.
+
+    ``injection`` is a flag such as ``INJECTION_AND_CONSUMPTION``, not an amount.
+    """
+
+    division: str
+    cost: InvoiceDetailsAmount
+    injection: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class InvoiceDeductedPrepayment:
+    """A monthly prepayment set off against a settlement invoice, by the month it was billed for."""
+
+    month: date | None = None
+    amount: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class InvoiceDeviation:
+    """A change ENGIE flags on an invoice for one division, such as ``INCREASE`` or ``DECREASE``."""
+
+    division: str | None = None
+    deviation: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class InvoiceDetails:
+    """The price table of an invoice in euro incl. VAT, with its period and deducted prepayments.
+
+    ``total`` is the sum of the ``energy`` cost amounts and the ``products_and_services`` amount.
+    ``amount_due`` is ``total`` minus ``prepayment``, and ``prepayment`` is the sum of
+    ``prepayments_deducted``. A prepayment invoice has no ``period_end``.
+    """
+
+    invoice_id: str
+    invoice_type: str | None = None
+    period_start: date | None = None
+    period_end: date | None = None
+    energy: tuple[InvoiceDetailsEnergy, ...] = ()
+    products_and_services: InvoiceDetailsAmount | None = None
+    prepayment: float | None = None
+    dunning: float | None = None
+    trc_costs: float | None = None
+    total: float | None = None
+    amount_due: float | None = None
+    prepayments_deducted: tuple[InvoiceDeductedPrepayment, ...] = ()
+    price_deviations: tuple[InvoiceDeviation, ...] = ()
+    consumption_deviations: tuple[InvoiceDeviation, ...] = ()
+    skipped_entries: int = 0
+
+
+@dataclass(frozen=True, slots=True)
 class AssetBrand:
     """A vehicle or charger brand of the EV catalog."""
 

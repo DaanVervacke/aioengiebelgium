@@ -36,6 +36,7 @@ from ._endpoints import (
     HAPPY_HOUR_SERVICE_STATUS,
     INVOICE_COMPOSITION,
     INVOICE_CONSUMPTION_DETAILS,
+    INVOICE_DETAILS,
     INVOICE_DOCUMENT,
     INVOICES,
     LATEST_CHARGING_SESSION,
@@ -124,6 +125,7 @@ from .models import (
     HappyHourServiceStatus,
     InvoiceComposition,
     InvoiceConsumptionDetails,
+    InvoiceDetails,
     InvoicesPage,
     MeteringServicePointsResponse,
     MeterReadsResponse,
@@ -610,6 +612,15 @@ class EngieBeClient:
         """Fetch the kWh and meter readings per EAN of a settlement invoice."""
         args = BanInvoiceArgs(ban=business_agreement_number, invoice_id=invoice_id)
         return await self._call(INVOICE_CONSUMPTION_DETAILS, args)
+
+    async def async_get_invoice_details(
+        self,
+        business_agreement_number: str,
+        invoice_id: str,
+    ) -> InvoiceDetails:
+        """Fetch the price table of an invoice."""
+        args = BanInvoiceArgs(ban=business_agreement_number, invoice_id=invoice_id)
+        return await self._call(INVOICE_DETAILS, args)
 
     async def async_export_charging_sessions(
         self,

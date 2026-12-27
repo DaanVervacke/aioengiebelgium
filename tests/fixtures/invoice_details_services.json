@@ -1,0 +1,63 @@
+{
+  "alertMessage": {},
+  "businessAgreementNumber": "000000000001",
+  "invoiceCircle": {
+    "amount": 459.94,
+    "dueDate": "2025-12-21",
+    "invoiceStatus": "PAID",
+    "openAmount": 0.0,
+    "paidDate": "2025-12-22",
+    "partOfInstallmentPlan": false,
+    "periodEndDate": "2025-11-30",
+    "periodStartDate": "2025-11-01",
+    "postingDate": "2025-12-03"
+  },
+  "invoiceNumber": "700000000003",
+  "invoicePayment": {
+    "bankAccountsListAvailable": false,
+    "eblBankAccount": "BE00000000000000",
+    "incomingBankAccount": "BE00000000000000",
+    "invoiceReference": "000000000000",
+    "outgoingPaymentBlocked": false,
+    "refundBlocked": false,
+    "refundMessage": "BALANCE_COMPENSATION",
+    "totalAmountRefunded": "0"
+  },
+  "invoiceShock": {
+    "priceAdjustment": [],
+    "yearlyConsumption": []
+  },
+  "invoiceType": "PERIODIC_INVOICE",
+  "onlinePayments": [
+    {
+      "date": "2025-12-04",
+      "reference": "800000000000",
+      "status": "NOT_PAID",
+      "type": "PAYMENT_INVOICE"
+    }
+  ],
+  "partialInvoicesDeducted": [],
+  "priceTable": {
+    "amountDue": 459.94,
+    "dunning": 0.0,
+    "energy": {
+      "ELECTRICITY": {
+        "amount": 153.04,
+        "discount": 0.0,
+        "injection": "INJECTION_AND_CONSUMPTION"
+      },
+      "GAS": {
+        "amount": 145.55,
+        "discount": 0.0,
+        "injection": "INJECTION_AND_CONSUMPTION"
+      }
+    },
+    "pNs": {
+      "amount": 161.35,
+      "discount": -17.93
+    },
+    "total": 459.94,
+    "trcCosts": 0
+  },
+  "serviceComponent": "CONSTRAINT_COMMERCIALIZATION_OF_INJECTION"
+}
