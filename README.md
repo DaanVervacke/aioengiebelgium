@@ -233,6 +233,8 @@ duplicate start time. A non-zero count means the response is incomplete.
 | `async_get_customer_account_user_invitations(customer_account_number)` | `UserInvitationsResponse` | User invitations scoped to one customer account. |
 | `async_get_invoices(customer_account_number, *, page_number=0, page_size=20)` | `InvoicesPage` | One page of the invoices of a customer account, oldest first, with amounts, status, documents, billing periods and payment references. `page_number` is 0-based. |
 | `async_get_invoice_document(invoice_id)` | `bytes` | The PDF document of an invoice as raw bytes. `invoice_id` is `Invoice.invoice_id`. |
+| `async_get_invoice_composition(business_agreement_number, invoice_id, division)` | `InvoiceComposition` | The energy, green, grid and tax amounts of one division (`"ELECTRICITY"` or `"GAS"`) of a settlement invoice. Energy, green and grid are excl. VAT and tax holds the levies plus the VAT. The injection credit is left out. Raises `EngieBeInvoiceNotSettledError` for an invoice without an end date, such as a prepayment. |
+| `async_get_invoice_consumption_details(business_agreement_number, invoice_id)` | `InvoiceConsumptionDetails` | The offtake kWh, period and meter readings per EAN of a settlement invoice. Injection is not subtracted from the kWh. Gas is in kWh too, but gas meter readings are in cubic metres. `InvoiceComposition.per_kwh(details)` divides the composition by these kWh for the average cost per kWh, fixed fees included. |
 | `async_export_charging_sessions(customer_account_number, start_date, end_date, *, csv=False)` | `bytes` | Charging sessions in a date range as a file: XLSX bytes by default, CSV bytes with `csv=True`. |
 | `async_get_asset_brands()` | `AssetBrandsResponse` | The EV catalog of vehicle and charger brands with their connectivity. |
 | `async_get_communication_preferences(customer_account_number)` | `CommunicationPreferencesResponse` | Notification communication preferences as a tree of categories, items and channels. |
@@ -263,6 +265,7 @@ Client errors derive from `EngieBeError`, which carries an optional HTTP
 | `EngieBeAuthFlowError` | `EngieBeCommunicationError` | The auth machinery could not follow the responses the server returned: an unrecognized page, a missing authorize or challenge state, a resume that did not reach the callback, an OAuth state mismatch, a callback without an authorization code, or a token response without both tokens. Server-side or transient, so retry the flow and only ask for credentials again when the error names them. |
 | `EngieBeTimeoutError` | `EngieBeCommunicationError` | The request timed out. Retrying a getter is safe. After a service action, check the service status before you retry. |
 | `EngieBeEpexNotPublishedError` | `EngieBeCommunicationError` | EPEX day-ahead prices are not yet published for the requested window (HTTP 404). |
+| `EngieBeInvoiceNotSettledError` | `EngieBeCommunicationError` | The invoice has no end date, so it has no composition (HTTP 400). Prepayments are like this, and so is an occasional periodic invoice. |
 | `EngieBeInvalidResponseError` | `EngieBeError` | A response below HTTP 400 that the client cannot use: a body that is not the expected JSON object, or a status outside 2xx from a call that expects no body. |
 | `EngieBeAuthenticationError` | `EngieBeError` | Authentication errors: bad credentials, no token held, an expired or rejected token, an ambiguous login response, or an MFA submit after the flow finished. |
 | `EngieBeMfaError` | `EngieBeAuthenticationError` | MFA-related errors, such as an invalid code. |
@@ -283,6 +286,9 @@ Catch a subclass before its parent. Invalid arguments raise
   or a `from_dt` after `to_dt`.
 - A `vehicle_id` or `session_id` that is not a positive integer.
 - A negative `page_number` or a `page_size` below 1.
+- An invoice id that is not all digits, or a `division` other than
+  `"ELECTRICITY"` or `"GAS"`.
+- For `InvoiceComposition.per_kwh`: consumption details of another invoice.
 - For `async_get_meter_reads`: only one of the two dates, or `latest=True`
   combined with a date range.
 

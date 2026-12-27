@@ -83,7 +83,14 @@ from .models import (
     HappyHourWindow,
     Invoice,
     InvoiceBillingPeriod,
+    InvoiceComposition,
+    InvoiceCompositionComponent,
+    InvoiceConsumptionDetails,
+    InvoiceConsumptionItem,
     InvoiceDocument,
+    InvoiceMeter,
+    InvoiceMeterRegister,
+    InvoiceRegisterConsumption,
     InvoicesPage,
     MeasuredDataWindow,
     MeteringConfiguration,
@@ -2050,6 +2057,101 @@ def parse_invoices(data: dict[str, Any]) -> InvoicesPage:
         maximum_download_request_size=_as_int_or_none(data.get("maximumDownloadRequestSize")),
         skipped_entries=skipped + nested.count,
     )
+
+
+def _parse_composition_component(value: Any) -> InvoiceCompositionComponent | None:
+    if not isinstance(value, dict):
+        return None
+    return InvoiceCompositionComponent(
+        amount=_as_float_or_none(value.get("amount")),
+        percentage=_as_float_or_none(value.get("percentage")),
+        grid_operator_id=_as_str_or_none(value.get("gridOperatorID")),
+    )
+
+
+def parse_invoice_composition(data: dict[str, Any], *, division: str) -> InvoiceComposition:
+    """Parse the invoices/{id}/composition response, raising without an invoiceId."""
+    invoice_id = _as_str_or_none(data.get("invoiceId"))
+    if invoice_id is None:
+        msg = "invoice composition has no invoiceId"
+        raise EngieBeInvalidResponseError(msg)
+    return InvoiceComposition(
+        invoice_id=invoice_id,
+        division=_as_str_or_none(data.get("division")) or division,
+        energy_product=_as_str_or_none(data.get("energyProduct")),
+        invoice_date=_as_date(data.get("invoiceDate")),
+        social_tariff_or_employee=_as_bool(data.get("socialTariffOrEmployee")),
+        energy=_parse_composition_component(data.get("energyComponent")),
+        green=_parse_composition_component(data.get("greenComponent")),
+        grid=_parse_composition_component(data.get("gridComponent")),
+        tax=_parse_composition_component(data.get("taxComponent")),
+    )
+
+
+def _parse_invoice_register_consumption(raw: dict[str, Any]) -> InvoiceRegisterConsumption:
+    return InvoiceRegisterConsumption(
+        register_type=_as_str_or_none(raw.get("registerType")),
+        consumption=_as_float_or_none(raw.get("consumption")),
+        consumption_percentage=_as_float_or_none(raw.get("consumptionPercentage")),
+        grid_id=_as_str_or_none(raw.get("gridId")),
+    )
+
+
+def _parse_invoice_meter_register(raw: dict[str, Any]) -> InvoiceMeterRegister:
+    return InvoiceMeterRegister(
+        register_type=_as_str_or_none(raw.get("registerType")),
+        metering_direction=_as_str_or_none(raw.get("meteringDirection")),
+        index_type=_as_str_or_none(raw.get("indexType")),
+        current_index=_as_float_or_none(raw.get("currentIndex")),
+    )
+
+
+def _parse_invoice_meter(raw: dict[str, Any]) -> InvoiceMeter:
+    registers = _parse_items(
+        raw.get("registers"), _parse_invoice_meter_register, "invoice meter register"
+    )
+    return InvoiceMeter(
+        meter_number=_as_str_or_none(raw.get("meterNumber")),
+        meter_type=_as_str_or_none(raw.get("meterType")),
+        registers=tuple(registers),
+    )
+
+
+def _parse_invoice_consumption_item(raw: dict[str, Any]) -> InvoiceConsumptionItem | None:
+    invoice_id = _as_str_or_none(raw.get("invoiceNumber"))
+    division = _as_str_or_none(raw.get("division"))
+    if invoice_id is None or division is None:
+        return None
+    registers = _parse_items(
+        raw.get("eanConsumption"),
+        _parse_invoice_register_consumption,
+        "invoice register consumption",
+    )
+    meters = _parse_items(raw.get("eanIndex"), _parse_invoice_meter, "invoice meter")
+    return InvoiceConsumptionItem(
+        invoice_id=invoice_id,
+        division=division,
+        ean=_as_str_or_none(raw.get("ean")),
+        start_date=_as_date(raw.get("startDate")),
+        end_date=_as_date(raw.get("endDate")),
+        meter_read_date=_as_date(raw.get("meterReadDate")),
+        number_days=_as_int_or_none(raw.get("numberDays")),
+        consumption_total=_as_float_or_none(raw.get("consumptionTotal")),
+        electric_vehicle=_as_bool(raw.get("electricVehicle")),
+        registers=tuple(registers),
+        meters=tuple(meters),
+    )
+
+
+def parse_invoice_consumption_details(data: dict[str, Any]) -> InvoiceConsumptionDetails:
+    """Parse the business-agreements/{ban}/invoices/{id}/consumption-details response."""
+    with _tally_nested_skips() as nested:
+        items, skipped = _parse_items_counted(
+            data.get("invoiceConsumptionItems"),
+            _parse_invoice_consumption_item,
+            "invoice consumption item",
+        )
+    return InvoiceConsumptionDetails(items=tuple(items), skipped_entries=skipped + nested.count)
 
 
 def _parse_asset_brand(raw: dict[str, Any]) -> AssetBrand | None:

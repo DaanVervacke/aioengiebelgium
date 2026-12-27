@@ -34,6 +34,8 @@ from ._endpoints import (
     HAPPY_HOUR_EVENT,
     HAPPY_HOUR_MONTH_REPORT,
     HAPPY_HOUR_SERVICE_STATUS,
+    INVOICE_COMPOSITION,
+    INVOICE_CONSUMPTION_DETAILS,
     INVOICE_DOCUMENT,
     INVOICES,
     LATEST_CHARGING_SESSION,
@@ -55,6 +57,7 @@ from ._endpoints import (
     USER_INVITATIONS,
     VEHICLE_CHARGE_SETTINGS,
     BanArgs,
+    BanInvoiceArgs,
     CanArgs,
     CanDateRangeArgs,
     ChargingSessionArgs,
@@ -66,6 +69,7 @@ from ._endpoints import (
     ExportArgs,
     FlagArgs,
     InvoiceArgs,
+    InvoiceCompositionArgs,
     InvoicesArgs,
     MeterReadsArgs,
     MonthArgs,
@@ -118,6 +122,8 @@ from .models import (
     HappyHourEvent,
     HappyHourMonthReport,
     HappyHourServiceStatus,
+    InvoiceComposition,
+    InvoiceConsumptionDetails,
     InvoicesPage,
     MeteringServicePointsResponse,
     MeterReadsResponse,
@@ -583,6 +589,27 @@ class EngieBeClient:
     async def async_get_invoice_document(self, invoice_id: str) -> bytes:
         """Download the PDF document of an invoice. Returns the raw PDF bytes."""
         return await self._call(INVOICE_DOCUMENT, InvoiceArgs(invoice_id=invoice_id))
+
+    async def async_get_invoice_composition(
+        self,
+        business_agreement_number: str,
+        invoice_id: str,
+        division: str,
+    ) -> InvoiceComposition:
+        """Fetch the cost split of one division (ELECTRICITY or GAS) of a settlement invoice."""
+        args = InvoiceCompositionArgs(
+            ban=business_agreement_number, invoice_id=invoice_id, division=division
+        )
+        return await self._call(INVOICE_COMPOSITION, args)
+
+    async def async_get_invoice_consumption_details(
+        self,
+        business_agreement_number: str,
+        invoice_id: str,
+    ) -> InvoiceConsumptionDetails:
+        """Fetch the kWh and meter readings per EAN of a settlement invoice."""
+        args = BanInvoiceArgs(ban=business_agreement_number, invoice_id=invoice_id)
+        return await self._call(INVOICE_CONSUMPTION_DETAILS, args)
 
     async def async_export_charging_sessions(
         self,

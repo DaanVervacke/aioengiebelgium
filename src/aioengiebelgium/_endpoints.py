@@ -36,6 +36,7 @@ from .exceptions import (
     EngieBeCommunicationError,
     EngieBeEpexNotPublishedError,
     EngieBeInvalidArgumentsError,
+    EngieBeInvoiceNotSettledError,
 )
 from .models import (
     AccountBalance,
@@ -60,6 +61,8 @@ from .models import (
     HappyHourEvent,
     HappyHourMonthReport,
     HappyHourServiceStatus,
+    InvoiceComposition,
+    InvoiceConsumptionDetails,
     InvoicesPage,
     MeteringServicePointsResponse,
     MeterReadsResponse,
@@ -100,6 +103,8 @@ from .parsers import (
     parse_happy_hour_event,
     parse_happy_hour_month_report,
     parse_happy_hour_service_status,
+    parse_invoice_composition,
+    parse_invoice_consumption_details,
     parse_invoices,
     parse_meter_reads,
     parse_monthly_billed_budget,
@@ -144,6 +149,7 @@ class Endpoint[ArgsT, ModelT]:
     json_body: Callable[[ArgsT], dict[str, Any]] | None = None
     optional_auth: bool = False
     not_found_error: Callable[[ArgsT], EngieBeCommunicationError] | None = None
+    bad_request_error: Callable[[ArgsT], EngieBeCommunicationError] | None = None
     expect_body: bool = True
     accept: str | None = None
     binary: bool = False
@@ -166,9 +172,11 @@ class Endpoint[ArgsT, ModelT]:
         )
 
     def raise_error(self, err: EngieBeCommunicationError, args: ArgsT) -> NoReturn:
-        """Re-raise ``err``, applying the endpoint's 404 remap when configured."""
+        """Re-raise ``err``, applying the endpoint's 404 or 400 remap when configured."""
         if self.not_found_error is not None and err.status == HTTPStatus.NOT_FOUND:
             raise self.not_found_error(args) from err
+        if self.bad_request_error is not None and err.status == HTTPStatus.BAD_REQUEST:
+            raise self.bad_request_error(args) from err
         raise err
 
 
@@ -528,6 +536,30 @@ class InvoiceArgs:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "invoice_id", _clean_digits("invoice id", self.invoice_id))
+
+
+@dataclass(frozen=True, slots=True)
+class BanInvoiceArgs:
+    ban: str
+    invoice_id: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "ban", _clean_ban(self.ban))
+        object.__setattr__(self, "invoice_id", _clean_digits("invoice id", self.invoice_id))
+
+
+_INVOICE_DIVISIONS = frozenset({"ELECTRICITY", "GAS"})
+
+
+@dataclass(frozen=True, slots=True)
+class InvoiceCompositionArgs(BanInvoiceArgs):
+    division: str
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.division not in _INVOICE_DIVISIONS:
+            msg = f"division must be ELECTRICITY or GAS: {self.division!r}"
+            raise EngieBeInvalidArgumentsError(msg)
 
 
 @dataclass(frozen=True, slots=True)
@@ -942,6 +974,34 @@ INVOICE_DOCUMENT: Endpoint[InvoiceArgs, bytes] = Endpoint(
     parse=lambda raw, _a: raw,
 )
 
+
+def _invoice_not_settled(args: InvoiceCompositionArgs) -> EngieBeInvoiceNotSettledError:
+    msg = f"Invoice {args.invoice_id} has no end date, so it has no composition"
+    return EngieBeInvoiceNotSettledError(msg)
+
+
+def _invoice_url(args: BanInvoiceArgs) -> str:
+    return f"{BILLING_BASE_URL}/business-agreements/{args.ban}/invoices/{args.invoice_id}"
+
+
+INVOICE_COMPOSITION: Endpoint[InvoiceCompositionArgs, InvoiceComposition] = Endpoint(
+    name="invoice_composition",
+    method="GET",
+    url=lambda a: f"{_invoice_url(a)}/composition",
+    params=lambda a: {"division": a.division},
+    user_agent=USER_AGENT_BROWSER,
+    bad_request_error=_invoice_not_settled,
+    parse=lambda raw, a: parse_invoice_composition(raw, division=a.division),
+)
+
+INVOICE_CONSUMPTION_DETAILS: Endpoint[BanInvoiceArgs, InvoiceConsumptionDetails] = Endpoint(
+    name="invoice_consumption_details",
+    method="GET",
+    url=lambda a: f"{_invoice_url(a)}/consumption-details",
+    user_agent=USER_AGENT_BROWSER,
+    parse=lambda raw, _a: parse_invoice_consumption_details(raw),
+)
+
 CHARGING_SESSIONS_EXPORT: Endpoint[ExportArgs, bytes] = Endpoint(
     name="charging_sessions_export",
     method="GET",
@@ -1032,6 +1092,8 @@ CATALOG: tuple[Endpoint[Any, Any], ...] = (
     CUSTOMER_ACCOUNT_USER_INVITATIONS,
     INVOICES,
     INVOICE_DOCUMENT,
+    INVOICE_COMPOSITION,
+    INVOICE_CONSUMPTION_DETAILS,
     CHARGING_SESSIONS_EXPORT,
     ASSET_BRANDS,
     COMMUNICATION_PREFERENCES,

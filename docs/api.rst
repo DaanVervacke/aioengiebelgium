@@ -51,6 +51,30 @@ them unchanged.
 results: ``page_number`` is 0-based and the page metadata holds the total
 number of sessions or invoices and pages.
 
+``async_get_invoice_composition`` and ``async_get_invoice_consumption_details``
+take an invoice id from ``async_get_invoices`` and the business agreement it
+belongs to. They work for settlement invoices (``type_group``
+``CONSUMPTION_BILL``). An invoice without an end date, such as a prepayment,
+has no composition: the client raises
+:exc:`~aioengiebelgium.EngieBeInvoiceNotSettledError`, and the consumption
+details answer HTTP 500. The invoice list does not show which invoices lack
+an end date. Pass both results to ``InvoiceComposition.per_kwh`` for the
+average cost per offtake kWh:
+
+.. code-block:: python
+
+   composition = await client.async_get_invoice_composition(ban, invoice_id, "ELECTRICITY")
+   consumption = await client.async_get_invoice_consumption_details(ban, invoice_id)
+   per_kwh = composition.per_kwh(consumption)
+
+Every component of an ``InvoiceComposition`` is ``None`` when the invoice does
+not cover that division, and ``green`` is always ``None`` for gas. The
+invoice amount differs from the sum of the components: it subtracts the
+injection credit and any prepayments and can hold other lines. A correction
+invoice can carry a negative ``consumption_total``, and ``per_kwh`` then
+returns ``None``. Gas ``consumption_total`` is in kWh, while gas meter
+readings (``InvoiceMeterRegister.current_index``) are in cubic metres.
+
 .. autoclass:: aioengiebelgium.EngieBeClient
    :members:
    :special-members: __init__
@@ -301,7 +325,31 @@ the response is incomplete.
 .. autoclass:: aioengiebelgium.InvoiceBillingPeriod
    :members:
 
+.. autoclass:: aioengiebelgium.InvoiceComposition
+   :members:
+
+.. autoclass:: aioengiebelgium.InvoiceCompositionComponent
+   :members:
+
+.. autoclass:: aioengiebelgium.InvoiceCompositionPerKwh
+   :members:
+
+.. autoclass:: aioengiebelgium.InvoiceConsumptionDetails
+   :members:
+
+.. autoclass:: aioengiebelgium.InvoiceConsumptionItem
+   :members:
+
 .. autoclass:: aioengiebelgium.InvoiceDocument
+   :members:
+
+.. autoclass:: aioengiebelgium.InvoiceMeter
+   :members:
+
+.. autoclass:: aioengiebelgium.InvoiceMeterRegister
+   :members:
+
+.. autoclass:: aioengiebelgium.InvoiceRegisterConsumption
    :members:
 
 .. autoclass:: aioengiebelgium.InvoicesPage
@@ -637,6 +685,9 @@ catches it:
   than 7 days ahead, or combined with ``direct=True``; a
   ``target_battery_level`` outside 0-100; or a ``direct`` that is not a bool.
 - A negative ``page_number`` or a ``page_size`` below 1.
+- An invoice id that is not all digits, or a ``division`` other than
+  ``"ELECTRICITY"`` or ``"GAS"``.
+- For ``InvoiceComposition.per_kwh``: consumption details of another invoice.
 - For ``async_get_meter_reads``: only one of the two dates, or
   ``latest=True`` combined with a date range.
 
@@ -673,6 +724,10 @@ catches it:
    :show-inheritance:
 
 .. autoclass:: aioengiebelgium.EngieBeInvalidResponseError
+   :members:
+   :show-inheritance:
+
+.. autoclass:: aioengiebelgium.EngieBeInvoiceNotSettledError
    :members:
    :show-inheritance:
 

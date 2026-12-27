@@ -23,6 +23,24 @@ http:
   auth: inherit
 runtime:
   scripts:
+  - type: after-response
+    code: |-
+      if (bru.getVar('ENGIE_INVOICE_ID') || bru.getEnvVar('ENGIE_INVOICE_ID')) {
+        console.log('ENGIE_INVOICE_ID already set, leaving it alone.');
+      } else {
+        const ban = bru.getVar('ENGIE_BAN') || bru.getEnvVar('ENGIE_BAN');
+        const settled = ((res.getBody() || {}).items || []).filter(function (i) {
+          return i.typeGroup === 'CONSUMPTION_BILL'
+            && i.type === 'PERIODIC_INVOICE'
+            && i.businessAgreementNumber === ban;
+        });
+        if (settled.length === 0) {
+          console.log('No periodic invoice for ENGIE_BAN on this page. Set ENGIE_INVOICE_ID by hand.');
+        } else {
+          bru.setVar('ENGIE_INVOICE_ID', settled[settled.length - 1].invoiceId);
+          console.log('Seeded ENGIE_INVOICE_ID from the newest periodic invoice on this page.');
+        }
+      }
   - type: tests
     code: |-
       // Assertions compare derived facts (types, counts, status), never response
@@ -79,4 +97,9 @@ docs: |-
   amounts, status, documents (documentId for invoice-document.yml),
   billingPeriodDetails, onlinePayments, paymentReference and dates.
   Parsed by parsers.py. Amounts are asserted by type only.
+
+  The after-response script seeds ENGIE_INVOICE_ID for
+  invoice-composition.yml and invoice-consumption-details.yml with the
+  newest PERIODIC_INVOICE of ENGIE_BAN on this page. An ENGIE_INVOICE_ID
+  you have set yourself is never overwritten.
 

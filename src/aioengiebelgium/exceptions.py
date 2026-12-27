@@ -26,6 +26,13 @@ class EngieBeEpexNotPublishedError(EngieBeCommunicationError):
         super().__init__(msg, status=HTTPStatus.NOT_FOUND)
 
 
+class EngieBeInvoiceNotSettledError(EngieBeCommunicationError):
+    """The invoice has no end date, so it has no composition. Prepayments are like this."""
+
+    def __init__(self, msg: str) -> None:
+        super().__init__(msg, status=HTTPStatus.BAD_REQUEST)
+
+
 class EngieBeInvalidResponseError(EngieBeError):
     """A response below HTTP 400 that the client cannot use: not the expected JSON object."""
 

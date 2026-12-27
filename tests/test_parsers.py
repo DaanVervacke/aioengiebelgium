@@ -46,6 +46,7 @@ from aioengiebelgium.models import (
     GasUsage,
     HappyHourEligibility,
     HappyHourServiceStatus,
+    InvoiceCompositionComponent,
     SimulatedCost,
     SimulatedEnergy,
     SimulatedFlow,
@@ -83,6 +84,8 @@ from aioengiebelgium.parsers import (
     parse_happy_hour_event,
     parse_happy_hour_month_report,
     parse_happy_hour_service_status,
+    parse_invoice_composition,
+    parse_invoice_consumption_details,
     parse_invoices,
     parse_meter_reads,
     parse_monthly_billed_budget,
@@ -3322,6 +3325,33 @@ _DAY_END = "2026-10-02T00:00:00+02:00"
             {"details": {"pendingOnlinePayments": [4, {"amount": 1}]}},
             id="pending_online_payments",
         ),
+        pytest.param(
+            parse_invoice_consumption_details,
+            {"invoiceConsumptionItems": [{"invoiceNumber": "7", "division": "GAS"}, 4]},
+            id="invoice_consumption_items",
+        ),
+        pytest.param(
+            parse_invoice_consumption_details,
+            {
+                "invoiceConsumptionItems": [
+                    {"invoiceNumber": "7", "division": "GAS", "eanConsumption": [4]}
+                ]
+            },
+            id="invoice_register_consumption",
+        ),
+        pytest.param(
+            parse_invoice_consumption_details,
+            {
+                "invoiceConsumptionItems": [
+                    {
+                        "invoiceNumber": "7",
+                        "division": "GAS",
+                        "eanIndex": [{"meterNumber": "1", "registers": [4]}],
+                    }
+                ]
+            },
+            id="invoice_meter_registers",
+        ),
     ],
 )
 def test_nested_malformed_entries_count_as_skipped(
@@ -3888,6 +3918,50 @@ def test_parse_customer_account_detail_fixture(load_fixture: LoadFixture) -> Non
     assert detail.primary_contact.address is not None
     assert detail.primary_contact.address.city == "BRUSSELS"
     assert detail.birth_date == date(1990, 1, 1)
+
+
+def test_parse_invoice_composition_requires_invoice_id() -> None:
+    with pytest.raises(EngieBeInvalidResponseError, match="invoiceId"):
+        parse_invoice_composition({"division": "GAS"}, division="GAS")
+
+
+def test_parse_invoice_composition_falls_back_to_requested_division() -> None:
+    composition = parse_invoice_composition({"invoiceId": "7"}, division="GAS")
+    assert composition.division == "GAS"
+    assert composition.energy is None
+
+
+def test_parse_invoice_composition_ignores_non_object_component() -> None:
+    composition = parse_invoice_composition(
+        {"invoiceId": "7", "energyComponent": 4, "taxComponent": {"amount": "x"}},
+        division="GAS",
+    )
+    assert composition.energy is None
+    assert composition.tax == InvoiceCompositionComponent()
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        pytest.param({"division": "GAS"}, id="no_invoice_number"),
+        pytest.param({"invoiceNumber": "7"}, id="no_division"),
+    ],
+)
+def test_parse_invoice_consumption_details_skips_items_without_keys(item: dict[str, Any]) -> None:
+    result = parse_invoice_consumption_details({"invoiceConsumptionItems": [item]})
+    assert result.items == ()
+    assert result.skipped_entries == 1
+
+
+def test_parse_invoice_consumption_details_correction_fixture(load_fixture: LoadFixture) -> None:
+    result = parse_invoice_consumption_details(
+        load_fixture("invoice_consumption_details_correction.json")
+    )
+    (item,) = result.items
+    assert item.consumption_total == -132
+    (register,) = item.registers
+    assert register.register_type == "INJECTION_TOTAL_HOURS"
+    assert register.consumption is None
 
 
 def test_parse_user_invitations_passthrough_and_skip() -> None:
