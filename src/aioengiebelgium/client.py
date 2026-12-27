@@ -250,7 +250,7 @@ class EngieBeClient:
         *,
         ean: str | None = None,
     ) -> PricesResponse:
-        """Fetch supplier energy prices, limited to one suffixed ``ean`` such as ``<ean>_ID1``."""
+        """Fetch supplier energy prices, limited to one suffixed ``ean`` if given."""
         args = PricesArgs(ban=business_agreement_number, ean=ean)
         return await self._call(PRICES, args)
 

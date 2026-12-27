@@ -89,8 +89,8 @@ docs: |-
   which arrives in EUR/MWh.
 
   maxGranularity only accepts MONTHLY. The optional ean query param
-  (disabled here) limits the response to one EAN. It must match
-  ^\d{18}_ID[1|2]$, so pass servicePointNumber from Energy contracts
-  as is. A bare EAN gives 400, and an EAN that is not on the business
+  (disabled here) limits the response to one EAN. It must be 18 digits
+  followed by _ID1 or _ID2, so pass servicePointNumber from Energy
+  contracts as is. A bare EAN gives 400, and an EAN that is not on the business
   agreement gives 500. To try it, enable the param and add
   &ean={{ENGIE_EAN}} to the URL.

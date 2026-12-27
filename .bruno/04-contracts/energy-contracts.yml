@@ -124,7 +124,7 @@ docs: |-
 
   filter also accepts ENERGY_CONTRACTS_WITHOUT_DRAFTS, which the website
   sends. On an account without draft contracts it returned the same
-  items as ALL_ENERGY_CONTRACTS. The client does not offer it yet.
+  items as ALL_ENERGY_CONTRACTS. The client does not send it.
 
   Parsed by parsers.py: items[].division, .servicePointNumber,
   .status, .productConfiguration.energyProduct, .type, .greenLevel

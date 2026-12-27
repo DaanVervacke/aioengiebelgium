@@ -625,7 +625,8 @@ catches it:
 - A business agreement or customer account number that is not all digits.
   Spaces are removed before the check.
 - An EAN that is not digits with an optional ``_ID<n>`` suffix. A solar
-  surplus delivery point id must carry the suffix.
+  surplus delivery point id, and the ``ean`` filter of ``async_get_prices``
+  and ``async_get_usage_details``, must carry the suffix.
 - A month outside 1-12, a year outside 2000-2100 or a ``day`` outside the
   requested month.
 - A ``start_date`` after the ``end_date``, an EPEX datetime without a

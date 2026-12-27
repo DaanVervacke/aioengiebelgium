@@ -85,6 +85,7 @@ _VEHICLE_ID = 10001
 _DEPARTURE = (datetime.now(UTC) + timedelta(days=2)).replace(microsecond=0)
 _SESSION_ID = 200001
 _EAN = "541448860000000001_ID1"
+_GAS_EAN = "541448860000000002_ID1"
 _DELIVERY_POINT_ID = "541448860000000001_ID1"
 _TOKEN = "test-token"
 
@@ -565,7 +566,7 @@ _WIRE_CASES: dict[str, tuple[_WireCase, ...]] = {
                 date(2026, 12, 1),
                 date(2026, 12, 4),
                 UsageGranularity.DAILY,
-                ean="541448860000000002_ID1",
+                ean=_GAS_EAN,
             ),
             request_method="GET",
             url=_USAGE_DETAILS_URL,
@@ -574,7 +575,7 @@ _WIRE_CASES: dict[str, tuple[_WireCase, ...]] = {
                 "endDate": "2026-12-04",
                 "granularity": "DAILY",
                 "includeSimulation": "false",
-                "eanWithSuffix": "541448860000000002_ID1",
+                "eanWithSuffix": _GAS_EAN,
             },
             expected_user_agent=USER_AGENT_NATIVE,
         ),
@@ -1492,15 +1493,27 @@ def test_solar_args_reject_malformed_delivery_point_id(delivery_point_id: str) -
     ["541448860000000001", "541448860000000001_id1", " 541448860000000001_ID1", ""],
 )
 def test_prices_args_reject_ean_without_delivery_point_suffix(ean: str) -> None:
-    with pytest.raises(ValueError, match="delivery point id must be digits"):
+    with pytest.raises(ValueError, match="ean must be digits"):
         PricesArgs(ban=_BAN, ean=ean)
 
 
-async def test_get_prices_rejects_bare_ean_before_request() -> None:
+@pytest.mark.parametrize(
+    "call",
+    [
+        pytest.param(lambda c: c.async_get_prices(_BAN, ean=bare_ean(_EAN)), id="prices"),
+        pytest.param(
+            lambda c: c.async_get_usage_details(
+                _BAN, date(2026, 12, 1), date(2026, 12, 4), ean=bare_ean(_EAN)
+            ),
+            id="usage_details",
+        ),
+    ],
+)
+async def test_ean_filter_rejects_bare_ean_before_request(call: _ClientCall) -> None:
     with aioresponses() as m:
         async with EngieBeClient(access_token=_TOKEN) as client:
-            with pytest.raises(EngieBeInvalidArgumentsError):
-                await client.async_get_prices(_BAN, ean="541448860000000001")
+            with pytest.raises(EngieBeInvalidArgumentsError, match="ean must be digits"):
+                await call(client)
         assert not m.requests
 
 
@@ -1763,7 +1776,7 @@ def test_meter_reads_args_strip_and_validate_ban() -> None:
         ),
         pytest.param(
             {"ean": "541448860000000001"},
-            "delivery point id must be digits",
+            "ean must be digits",
             id="bare_ean",
         ),
     ],

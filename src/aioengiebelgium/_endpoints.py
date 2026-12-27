@@ -207,10 +207,15 @@ def _validate_ean(label: str, value: str) -> None:
         raise EngieBeInvalidArgumentsError(msg)
 
 
-def _validate_delivery_point_id(value: str) -> None:
+def _validate_delivery_point_id(value: str, label: str = "delivery point id") -> None:
     if not _DELIVERY_POINT_ID_RE.fullmatch(value):
-        msg = f"delivery point id must be digits with an _ID<n> suffix: {value!r}"
+        msg = f"{label} must be digits with an _ID<n> suffix: {value!r}"
         raise EngieBeInvalidArgumentsError(msg)
+
+
+def _validate_optional_suffixed_ean(value: str | None) -> None:
+    if value is not None:
+        _validate_delivery_point_id(value, "ean")
 
 
 def _validate_positive_id(label: str, value: int) -> None:
@@ -415,8 +420,7 @@ class PricesArgs:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "ban", _clean_ban(self.ban))
-        if self.ean is not None:
-            _validate_delivery_point_id(self.ean)
+        _validate_optional_suffixed_ean(self.ean)
 
 
 def _prices_params(args: PricesArgs) -> dict[str, str]:
@@ -447,8 +451,7 @@ class UsageArgs:
     def __post_init__(self) -> None:
         object.__setattr__(self, "ban", _clean_ban(self.ban))
         _validate_date_range(self.start_date, self.end_date)
-        if self.ean is not None:
-            _validate_delivery_point_id(self.ean)
+        _validate_optional_suffixed_ean(self.ean)
 
 
 def _usage_params(args: UsageArgs) -> dict[str, str]:
