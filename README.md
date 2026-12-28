@@ -168,8 +168,8 @@ keyword-only.
 
 Close the client with `await client.close()`, or use it as `async with
 EngieBeClient(...) as client:`. The session is closed only if the client created
-it. A close aborts any login flow the client started that has not finished,
-waits for a refresh or an `on_token_refresh` delivery in flight and delivers a
+it. A close aborts any login the client started that has not finished, in any
+phase, waits for a refresh or an `on_token_refresh` delivery in flight and delivers a
 rotation recorded just before the close. Cancelling `close()` does not stop the
 shutdown. Token work started after the close raises `EngieBeClientClosedError`.
 

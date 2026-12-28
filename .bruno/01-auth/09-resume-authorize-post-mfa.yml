@@ -76,7 +76,8 @@ docs: |-
 
   Outcome B, the passkey-enrollment interstitial. Location points at
   /u/passkey-enrollment and the body carries a fresh passKeyState.
-  Continue with steps 10, 11, 12.
+  Continue with steps 10, 11, 12. The client does not follow this outcome:
+  it raises EngieBeAuthFlowError.
 
   The script checks Location FIRST and only then falls back to the body.
   Body-first parsing is wrong for outcome A: the body's state= is the
