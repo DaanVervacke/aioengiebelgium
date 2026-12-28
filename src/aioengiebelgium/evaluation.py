@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 from math import fsum
 from operator import gt, lt
@@ -173,15 +173,30 @@ def _transition_kind[Kind](direction: str, kinds: Mapping[str, Kind]) -> Kind:
     return kinds[direction]
 
 
+def _require_moments(previous: object | None, previous_now: datetime | None, now: datetime) -> None:
+    """Raise unless both moments are aware, in order, and ``previous`` has its own."""
+    _require_aware(now)
+    if previous_now is None:
+        if previous is not None:
+            msg = "previous_now is required with a previous fetch"
+            raise EngieBeInvalidArgumentsError(msg)
+        return
+    _require_aware(previous_now)
+    if previous_now.astimezone(UTC) > now.astimezone(UTC):
+        msg = "previous_now must not be after now"
+        raise EngieBeInvalidArgumentsError(msg)
+
+
 def _covering_slots[Slot](
     previous: _SlotCovering[Slot] | None,
     current: _SlotCovering[Slot],
+    previous_now: datetime | None,
     now: datetime,
 ) -> tuple[Slot, Slot] | None:
-    """Return the slots covering ``now`` before and after, or ``None`` without a pair."""
-    if previous is None:
+    """Return the slot of each fetch at its own moment, or ``None`` without a pair."""
+    if previous is None or previous_now is None:
         return None
-    previous_slot = previous.slot_covering(now)
+    previous_slot = previous.slot_covering(previous_now)
     current_slot = current.slot_covering(now)
     if previous_slot is None or current_slot is None:
         return None
@@ -399,18 +414,27 @@ def happy_hour_transitions(
     previous: HappyHourEvent | None,
     current: HappyHourEvent,
     now: datetime,
+    *,
+    previous_now: datetime | None,
 ) -> tuple[HappyHourTransition, ...]:
-    """Return the happy-hour membership changes between two fetches at ``now``."""
-    _require_aware(now)
-    if previous is None:
+    """Return the happy-hour change between ``previous_now`` and ``now``."""
+    _require_moments(previous, previous_now, now)
+    if previous is None or previous_now is None:
         return ()
-    previous_window = previous.current_window(now)
+    previous_window = previous.current_window(previous_now)
     current_window = current.current_window(now)
-    if current_window is not None and previous_window is None:
-        return (HappyHourTransition(HappyHourTransitionKind.STARTED, current_window),)
-    if previous_window is not None and current_window is None:
-        return (HappyHourTransition(HappyHourTransitionKind.ENDED, previous_window),)
-    return ()
+    if (
+        previous_window is not None
+        and current_window is not None
+        and current_window.start <= previous_window.end
+    ):
+        return ()
+    transitions: list[HappyHourTransition] = []
+    if previous_window is not None:
+        transitions.append(HappyHourTransition(HappyHourTransitionKind.ENDED, previous_window))
+    if current_window is not None:
+        transitions.append(HappyHourTransition(HappyHourTransitionKind.STARTED, current_window))
+    return tuple(transitions)
 
 
 def epex_threshold_transitions(
@@ -418,14 +442,15 @@ def epex_threshold_transitions(
     current: EpexPayload,
     now: datetime,
     *,
+    previous_now: datetime | None,
     threshold_eur_per_kwh: float,
     direction: Literal["below", "above"],
 ) -> tuple[EpexTransition, ...]:
-    """Return the threshold crossings of the EPEX slot covering ``now``."""
-    _require_aware(now)
+    """Return the threshold crossing between the EPEX slots at ``previous_now`` and ``now``."""
+    _require_moments(previous, previous_now, now)
     _require_positive(threshold_eur_per_kwh, name="threshold_eur_per_kwh")
     kind = _transition_kind(direction, _EPEX_THRESHOLD_KINDS)
-    pair = _covering_slots(previous, current, now)
+    pair = _covering_slots(previous, current, previous_now, now)
     if pair is None:
         return ()
     previous_slot, current_slot = pair
@@ -450,10 +475,12 @@ def epex_slot_transitions(
     previous: EpexPayload | None,
     current: EpexPayload,
     now: datetime,
+    *,
+    previous_now: datetime | None,
 ) -> tuple[EpexTransition, ...]:
-    """Return the change of the EPEX slot covering ``now``."""
-    _require_aware(now)
-    pair = _covering_slots(previous, current, now)
+    """Return the change between the EPEX slots at ``previous_now`` and ``now``."""
+    _require_moments(previous, previous_now, now)
+    pair = _covering_slots(previous, current, previous_now, now)
     if pair is None:
         return ()
     previous_slot, current_slot = pair
@@ -490,15 +517,16 @@ def epex_block_transitions(
     current: EpexPayload,
     now: datetime,
     *,
+    previous_now: datetime | None,
     block_slots: int,
     dearest: bool = False,
 ) -> tuple[EpexTransition, ...]:
-    """Return the membership edges of the cheapest or dearest block around ``now``."""
-    _require_aware(now)
+    """Return the cheapest or dearest block edge between ``previous_now`` and ``now``."""
+    _require_moments(previous, previous_now, now)
     _require_block_slots(block_slots)
-    if previous is None:
+    if previous is None or previous_now is None:
         return ()
-    pair = _covering_slots(previous, current, now)
+    pair = _covering_slots(previous, current, previous_now, now)
     if pair is None:
         return ()
     previous_slot, current_slot = pair
@@ -506,17 +534,20 @@ def epex_block_transitions(
     current_block = epex_block(current, block_slots=block_slots, dearest=dearest)
     if previous_block is None or current_block is None:
         return ()
-    was_in = previous_block.start <= now < previous_block.end
+    was_in = previous_block.start <= previous_now < previous_block.end
     is_in = current_block.start <= now < current_block.end
-    if is_in == was_in:
+    if was_in and is_in and current_block.start < previous_block.end:
         return ()
-    return (
+    edges = ((was_in, False, previous_block), (is_in, True, current_block))
+    return tuple(
         EpexTransition(
-            kind=_block_transition_kind(dearest=dearest, started=is_in),
+            kind=_block_transition_kind(dearest=dearest, started=started),
             slot=current_slot,
             previous_slot=previous_slot,
-            block=current_block if is_in else previous_block,
-        ),
+            block=block,
+        )
+        for inside, started, block in edges
+        if inside
     )
 
 
@@ -568,14 +599,15 @@ def solar_surplus_level_transitions(
     current: SolarSurplusForecasts,
     now: datetime,
     *,
+    previous_now: datetime | None,
     level: SolarSurplusLevel,
     direction: Literal["rose", "fell"],
 ) -> tuple[SolarSurplusTransition, ...]:
-    """Return the level crossings of the solar-surplus slot covering ``now``."""
-    _require_aware(now)
+    """Return the level crossing between the solar slots at ``previous_now`` and ``now``."""
+    _require_moments(previous, previous_now, now)
     _require_known_level(level)
     kind = _transition_kind(direction, _SOLAR_LEVEL_KINDS)
-    pair = _covering_slots(previous, current, now)
+    pair = _covering_slots(previous, current, previous_now, now)
     if pair is None:
         return ()
     previous_slot, current_slot = pair
@@ -606,14 +638,15 @@ def solar_surplus_value_transitions(
     current: SolarSurplusForecasts,
     now: datetime,
     *,
+    previous_now: datetime | None,
     value_kwh: float,
     direction: Literal["above", "below"],
 ) -> tuple[SolarSurplusTransition, ...]:
-    """Return the value crossings of the solar-surplus slot covering ``now``."""
-    _require_aware(now)
+    """Return the value crossing between the solar slots at ``previous_now`` and ``now``."""
+    _require_moments(previous, previous_now, now)
     _require_positive(value_kwh, name="value_kwh")
     kind = _transition_kind(direction, _SOLAR_VALUE_KINDS)
-    pair = _covering_slots(previous, current, now)
+    pair = _covering_slots(previous, current, previous_now, now)
     if pair is None:
         return ()
     previous_slot, current_slot = pair
@@ -635,19 +668,13 @@ def _criterion_state(
     level: SolarSurplusLevel | None,
     value_kwh: float | None,
 ) -> bool | None:
-    """Return the criterion outcome for a slot, with unknown dimensions as ``None``."""
-    if level is not None:
-        rank = _level_rank(slot.level)
-        if rank is None:
-            return None
-        if rank < _SOLAR_LEVEL_ORDER.index(level):
-            return False
-    if value_kwh is not None:
-        if slot.value is None:
-            return None
-        if slot.value < value_kwh:
-            return False
-    return True
+    """Return the criterion outcome for a slot, with any unknown dimension as ``None``."""
+    rank = _level_rank(slot.level)
+    if (level is not None and rank is None) or (value_kwh is not None and slot.value is None):
+        return None
+    if level is not None and rank is not None and rank < _SOLAR_LEVEL_ORDER.index(level):
+        return False
+    return value_kwh is None or slot.value is None or slot.value >= value_kwh
 
 
 def solar_surplus_window_transitions(
@@ -655,11 +682,12 @@ def solar_surplus_window_transitions(
     current: SolarSurplusForecasts,
     now: datetime,
     *,
+    previous_now: datetime | None,
     level: SolarSurplusLevel | None = None,
     value_kwh: float | None = None,
 ) -> tuple[SolarSurplusTransition, ...]:
-    """Return the membership edges of the surplus window covering ``now``."""
-    _require_aware(now)
+    """Return the surplus window edge between ``previous_now`` and ``now``."""
+    _require_moments(previous, previous_now, now)
     if level is None and value_kwh is None:
         msg = "a level or value_kwh criterion is required"
         raise EngieBeInvalidArgumentsError(msg)
@@ -667,7 +695,7 @@ def solar_surplus_window_transitions(
         _require_known_level(level)
     if value_kwh is not None:
         _require_positive(value_kwh, name="value_kwh")
-    pair = _covering_slots(previous, current, now)
+    pair = _covering_slots(previous, current, previous_now, now)
     if pair is None:
         return ()
     previous_slot, current_slot = pair
