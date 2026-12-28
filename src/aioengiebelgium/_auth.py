@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 import aiohttp
 
 from ._oauth import exchange_token
-from ._transport import DEFAULT_TIMEOUT, OwnedSession, request, request_text
+from ._transport import DEFAULT_TIMEOUT, OwnedSession, request
 from .const import (
     APP_SCHEME,
     AUTH_BASE_URL,
@@ -133,6 +133,51 @@ def _state_from_redirect(body: str, headers: Mapping[str, str]) -> str | None:
     return _state_from_body(body)
 
 
+async def _fetch_page(
+    session: aiohttp.ClientSession,
+    method: str,
+    path: str,
+    params: dict[str, str],
+    *,
+    data: dict[str, str] | None = None,
+    timeout: float = DEFAULT_TIMEOUT,  # noqa: ASYNC109
+) -> tuple[str, Mapping[str, str], int]:
+    """Fetch one login page of any status, raising only when it asks for a captcha."""
+    async with request(
+        session,
+        method=method,
+        url=f"{AUTH_BASE_URL}{path}",
+        params=params,
+        headers=_BROWSER_HEADERS,
+        data=data,
+        allow_redirects=False,
+        raise_on_error=False,
+        timeout=timeout,
+    ) as response:
+        body = await response.text(errors="replace")
+        if _CAPTCHA_WIDGET_RE.search(body):
+            raise EngieBeCaptchaRequiredError(_CAPTCHA_MESSAGE)
+        return body, response.headers, response.status
+
+
+async def _require_page(
+    session: aiohttp.ClientSession,
+    method: str,
+    path: str,
+    params: dict[str, str],
+    *,
+    data: dict[str, str] | None = None,
+    timeout: float = DEFAULT_TIMEOUT,  # noqa: ASYNC109
+) -> tuple[str, Mapping[str, str]]:
+    """Fetch one login page, raising for an error status."""
+    body, headers, status = await _fetch_page(
+        session, method, path, params, data=data, timeout=timeout
+    )
+    if status >= HTTPStatus.BAD_REQUEST:
+        raise _api_error_for(status)
+    return body, headers
+
+
 async def _auth_request(
     session: aiohttp.ClientSession,
     method: str,
@@ -141,16 +186,11 @@ async def _auth_request(
     *,
     data: dict[str, str] | None = None,
     timeout: float = DEFAULT_TIMEOUT,  # noqa: ASYNC109
-) -> tuple[str, Mapping[str, str]]:
-    return await request_text(
-        session,
-        method=method,
-        url=f"{AUTH_BASE_URL}{path}",
-        params={"state": state, "ui_locales": "nl"},
-        headers=_BROWSER_HEADERS,
-        data=data,
-        timeout=timeout,
-    )
+) -> str:
+    """Request one login form page and return its body."""
+    params = {"state": state, "ui_locales": "nl"}
+    body, _ = await _require_page(session, method, path, params, data=data, timeout=timeout)
+    return body
 
 
 async def _form_post(
@@ -162,18 +202,8 @@ async def _form_post(
     timeout: float = DEFAULT_TIMEOUT,  # noqa: ASYNC109
 ) -> tuple[str, Mapping[str, str], int]:
     """POST one browser form without raising on error status: the caller reads the page."""
-    async with request(
-        session,
-        method="POST",
-        url=f"{AUTH_BASE_URL}{path}",
-        params={"state": state, "ui_locales": "nl"},
-        headers=_BROWSER_HEADERS,
-        data=data,
-        allow_redirects=False,
-        raise_on_error=False,
-        timeout=timeout,
-    ) as response:
-        return await response.text(), response.headers, response.status
+    params = {"state": state, "ui_locales": "nl"}
+    return await _fetch_page(session, "POST", path, params, data=data, timeout=timeout)
 
 
 async def _resume_authorization(
@@ -182,13 +212,8 @@ async def _resume_authorization(
     *,
     timeout: float = DEFAULT_TIMEOUT,  # noqa: ASYNC109
 ) -> tuple[str, Mapping[str, str]]:
-    return await request_text(
-        session,
-        method="GET",
-        url=f"{AUTH_BASE_URL}/authorize/resume",
-        params={"state": login_state},
-        headers=_BROWSER_HEADERS,
-        timeout=timeout,
+    return await _require_page(
+        session, "GET", "/authorize/resume", {"state": login_state}, timeout=timeout
     )
 
 
@@ -267,7 +292,6 @@ class AuthFlow:
         )
         _LOGGER.debug("auth step: MFA code submitted (%s)", self._mfa_method.value)
 
-        _raise_for_captcha(body)
         error_inputs = _harvest_hidden_inputs(body)
         error_state = error_inputs.get("state")
         if error_state == self._mfa_challenge_state or _FIELD_ERROR_MARKER in body:
@@ -286,7 +310,6 @@ class AuthFlow:
         body, resp_headers = await _resume_authorization(
             self._session, self._login_state, timeout=self._timeout
         )
-        _raise_for_captcha(body)
 
         location = resp_headers.get("Location", "")
         if not location.startswith(f"{REDIRECT_URI}?"):
@@ -352,28 +375,21 @@ async def start_auth_flow(
         "app_scheme": APP_SCHEME,
         "cancel_redirect": f"{APP_SCHEME}://cancel-registration-redirect",
     }
-    body, authorize_headers = await request_text(
-        session,
-        method="GET",
-        url=f"{AUTH_BASE_URL}/authorize",
-        params=authorize_params,
-        headers=_BROWSER_HEADERS,
-        timeout=timeout,
+    body, authorize_headers = await _require_page(
+        session, "GET", "/authorize", authorize_params, timeout=timeout
     )
-    _raise_for_captcha(body)
     authorize_state = _state_from_redirect(body, authorize_headers)
     if not authorize_state:
         msg = "Failed to extract authorize state from response"
         raise EngieBeAuthFlowError(msg)
     _LOGGER.debug("auth step: authorize page fetched")
 
-    identifier_body, _ = await _auth_request(
+    identifier_body = await _auth_request(
         session, "GET", "/u/login/identifier", authorize_state, timeout=timeout
     )
-    _raise_for_captcha(identifier_body)
     identifier_inputs = _harvest_hidden_inputs(identifier_body)
 
-    identifier_post_body, _ = await _auth_request(
+    await _auth_request(
         session,
         "POST",
         "/u/login/identifier",
@@ -381,13 +397,11 @@ async def start_auth_flow(
         data={**identifier_inputs, "username": username},
         timeout=timeout,
     )
-    _raise_for_captcha(identifier_post_body)
     _LOGGER.debug("auth step: username submitted")
 
-    password_body, _ = await _auth_request(
+    password_body = await _auth_request(
         session, "GET", "/u/login/password", authorize_state, timeout=timeout
     )
-    _raise_for_captcha(password_body)
     password_inputs = _harvest_hidden_inputs(password_body)
 
     body, password_headers, password_status = await _form_post(
@@ -397,7 +411,6 @@ async def start_auth_flow(
         {**password_inputs, "username": username, "password": password},
         timeout=timeout,
     )
-    _raise_for_captcha(body)
 
     if password_status >= HTTPStatus.INTERNAL_SERVER_ERROR:
         _LOGGER.debug(
@@ -418,7 +431,6 @@ async def start_auth_flow(
     _LOGGER.debug("auth step: password submitted")
 
     body, resume_headers = await _resume_authorization(session, login_state, timeout=timeout)
-    _raise_for_captcha(body)
     mfa_challenge_state = _state_from_redirect(body, resume_headers)
     if not mfa_challenge_state:
         msg = "Failed to extract MFA challenge state"
@@ -450,12 +462,6 @@ def _raise_for_non_auth_error(status: int) -> None:
         raise _api_error_for(status)
 
 
-def _raise_for_captcha(body: str) -> None:
-    """Raise EngieBeCaptchaRequiredError when the page carries a captcha widget element."""
-    if _CAPTCHA_WIDGET_RE.search(body):
-        raise EngieBeCaptchaRequiredError(_CAPTCHA_MESSAGE)
-
-
 async def _prime_mfa_challenge(
     session: aiohttp.ClientSession,
     challenge_state: str,
@@ -466,7 +472,7 @@ async def _prime_mfa_challenge(
     """Trigger the MFA challenge and return the primary form's hidden inputs for the code POST."""
     match mfa_method:
         case MfaMethod.SMS:
-            body, _ = await _auth_request(
+            body = await _auth_request(
                 session,
                 "GET",
                 "/u/mfa-sms-challenge",
@@ -475,7 +481,6 @@ async def _prime_mfa_challenge(
             )
         case MfaMethod.EMAIL:
             body = await _switch_to_email_mfa(session, challenge_state, timeout=timeout)
-    _raise_for_captcha(body)
     return _harvest_hidden_inputs(body)
 
 
@@ -504,13 +509,12 @@ async def _switch_to_email_mfa(
     *,
     timeout: float = DEFAULT_TIMEOUT,  # noqa: ASYNC109
 ) -> str:
-    """Switch MFA method to email, returning the body for the caller to captcha-check."""
-    sms_body, _ = await _auth_request(
+    """Switch the MFA method to email and return the email challenge page."""
+    sms_body = await _auth_request(
         session, "GET", "/u/mfa-sms-challenge", challenge_state, timeout=timeout
     )
-    _raise_for_captcha(sms_body)
     pick_inputs = _harvest_hidden_inputs(sms_body, form_marker=_PICK_AUTHENTICATOR_FORM)
-    pick_post_body, _ = await _auth_request(
+    await _auth_request(
         session,
         "POST",
         "/u/mfa-sms-challenge",
@@ -518,13 +522,11 @@ async def _switch_to_email_mfa(
         data={**pick_inputs, "action": "pick-authenticator"},
         timeout=timeout,
     )
-    _raise_for_captcha(pick_post_body)
-    options_body, _ = await _auth_request(
+    options_body = await _auth_request(
         session, "GET", "/u/mfa-login-options", challenge_state, timeout=timeout
     )
-    _raise_for_captcha(options_body)
     options_inputs = _harvest_hidden_inputs(options_body)
-    options_post_body, _ = await _auth_request(
+    await _auth_request(
         session,
         "POST",
         "/u/mfa-login-options",
@@ -532,8 +534,6 @@ async def _switch_to_email_mfa(
         data={**options_inputs, "action": "email::1"},
         timeout=timeout,
     )
-    _raise_for_captcha(options_post_body)
-    email_body, _ = await _auth_request(
+    return await _auth_request(
         session, "GET", "/u/mfa-email-challenge", challenge_state, timeout=timeout
     )
-    return email_body

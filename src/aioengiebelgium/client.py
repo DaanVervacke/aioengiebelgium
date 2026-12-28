@@ -85,7 +85,7 @@ from ._endpoints import (
     VehicleArgs,
     WireRequest,
 )
-from ._tokens import TokenLifecycle
+from ._tokens import TokenLifecycle, _cancel_aimed_at_current_task
 from ._transport import DEFAULT_TIMEOUT
 from .const import (
     DEFAULT_CLIENT_ID,
@@ -174,6 +174,7 @@ class EngieBeClient:
         self._closed = False
         self._closings: set[asyncio.Task[None]] = set()
         self._flows: set[AuthFlow] = set()
+        self._logins: set[asyncio.Task[AuthFlow]] = set()
 
     @property
     def access_token(self) -> str | None:
@@ -210,6 +211,8 @@ class EngieBeClient:
     async def _shut_down(self) -> None:
         """Abort the login flows, finish token work, then close the session."""
         try:
+            for login in tuple(self._logins):
+                login.cancel()
             while self._flows:
                 await self._flows.pop().async_abort()
             await self._tokens.aclose()
@@ -238,8 +241,8 @@ class EngieBeClient:
             auth_session if auth_session is not None else aiohttp.ClientSession(),
             owned=auth_session is None,
         )
-        try:
-            flow = await start_auth_flow(
+        login = asyncio.get_running_loop().create_task(
+            start_auth_flow(
                 auth,
                 client_id=self._client_id,
                 username=username,
@@ -249,9 +252,20 @@ class EngieBeClient:
                 on_finished=self._flows.discard,
                 timeout=self._request_timeout,
             )
+        )
+        self._logins.add(login)
+        try:
+            flow = await login
+        except asyncio.CancelledError as err:
+            await auth.close_if_owned()
+            if self._closed and not _cancel_aimed_at_current_task():
+                raise EngieBeClientClosedError(_CLOSED_MESSAGE) from err
+            raise
         except BaseException:
             await auth.close_if_owned()
             raise
+        finally:
+            self._logins.discard(login)
         if self._closed:
             await flow.async_abort()
             raise EngieBeClientClosedError(_CLOSED_MESSAGE)
