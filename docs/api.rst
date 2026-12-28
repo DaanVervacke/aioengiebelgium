@@ -554,11 +554,19 @@ Rule evaluation
 
 Pure predicates and transition functions for the cost, happy-hour and
 solar-surplus rules of a consumer such as the ``engie_be`` Home Assistant
-integration. The transition functions are membership-edge based: pass the
-previous successful fetch as ``previous`` and they report what changed at
-``now``. ``previous=None`` means no baseline yet and never fires. A failed
-or partial fetch is the caller's signal to keep the previous baseline or
-pass ``None``.
+integration. The EPEX, happy-hour and solar transition functions compare
+``previous`` at ``previous_now`` with ``current`` at ``now``. Pass the previous
+successful fetch and the time of that check. The same fetch can be both
+``previous`` and ``current``, so a slot or window that starts as time passes
+fires once. A window that both starts and ends between two checks does not
+fire, so check more often than the shortest window you care about.
+
+``previous=None`` means no baseline yet and never fires. ``previous_now`` may
+be ``None`` only in that case. A missing ``previous_now``, or one later than
+``now``, raises :exc:`~aioengiebelgium.EngieBeInvalidArgumentsError`. After a
+failed or partial fetch, keep the previous baseline and its time, or pass
+``None`` for both. The supplier price functions compare two ``EanPrices``
+values and take no times.
 
 Threshold crossings keep equality on the old side, so a value exactly at
 the threshold never fires. A ``threshold_eur_per_kwh`` must be positive: the
