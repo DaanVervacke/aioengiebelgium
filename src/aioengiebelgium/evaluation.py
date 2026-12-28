@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 from math import fsum
 from operator import gt, lt
@@ -182,7 +182,7 @@ def _require_moments(previous: object | None, previous_now: datetime | None, now
             raise EngieBeInvalidArgumentsError(msg)
         return
     _require_aware(previous_now)
-    if previous_now > now:
+    if previous_now.astimezone(UTC) > now.astimezone(UTC):
         msg = "previous_now must not be after now"
         raise EngieBeInvalidArgumentsError(msg)
 
@@ -423,11 +423,18 @@ def happy_hour_transitions(
         return ()
     previous_window = previous.current_window(previous_now)
     current_window = current.current_window(now)
-    if current_window is not None and previous_window is None:
-        return (HappyHourTransition(HappyHourTransitionKind.STARTED, current_window),)
-    if previous_window is not None and current_window is None:
-        return (HappyHourTransition(HappyHourTransitionKind.ENDED, previous_window),)
-    return ()
+    if (
+        previous_window is not None
+        and current_window is not None
+        and current_window.start < previous_window.end
+    ):
+        return ()
+    transitions: list[HappyHourTransition] = []
+    if previous_window is not None:
+        transitions.append(HappyHourTransition(HappyHourTransitionKind.ENDED, previous_window))
+    if current_window is not None:
+        transitions.append(HappyHourTransition(HappyHourTransitionKind.STARTED, current_window))
+    return tuple(transitions)
 
 
 def epex_threshold_transitions(
@@ -529,15 +536,18 @@ def epex_block_transitions(
         return ()
     was_in = previous_block.start <= previous_now < previous_block.end
     is_in = current_block.start <= now < current_block.end
-    if is_in == was_in:
+    if was_in and is_in and current_block.start < previous_block.end:
         return ()
-    return (
+    edges = ((was_in, False, previous_block), (is_in, True, current_block))
+    return tuple(
         EpexTransition(
-            kind=_block_transition_kind(dearest=dearest, started=is_in),
+            kind=_block_transition_kind(dearest=dearest, started=started),
             slot=current_slot,
             previous_slot=previous_slot,
-            block=current_block if is_in else previous_block,
-        ),
+            block=block,
+        )
+        for inside, started, block in edges
+        if inside
     )
 
 

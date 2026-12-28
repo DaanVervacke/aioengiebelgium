@@ -389,6 +389,57 @@ def test_happy_hour_fires_as_the_clock_passes_an_announced_window() -> None:
     )
 
 
+def test_happy_hour_jump_to_a_later_window_ends_one_and_starts_the_other() -> None:
+    first = _window(_START)
+    second = _window(_START + timedelta(days=1))
+    event = HappyHourEvent(windows=(first, second))
+    inside_first = _START + timedelta(minutes=5)
+    inside_second = inside_first + timedelta(days=1)
+    assert happy_hour_transitions(event, event, inside_second, previous_now=inside_first) == (
+        HappyHourTransition(HappyHourTransitionKind.ENDED, first),
+        HappyHourTransition(HappyHourTransitionKind.STARTED, second),
+    )
+
+
+def test_epex_jump_to_a_later_block_ends_one_and_starts_the_other() -> None:
+    first = _epex_payload((0.05, 0.20))
+    second = EpexPayload(
+        slots=tuple(
+            EpexSlot(
+                start=slot.start + timedelta(days=1),
+                end=slot.end + timedelta(days=1),
+                value_eur_per_kwh=slot.value_eur_per_kwh,
+            )
+            for slot in first.slots
+        )
+    )
+    ended, started = epex_block_transitions(
+        first, second, _NOW + timedelta(days=1), previous_now=_NOW, block_slots=1
+    )
+    assert ended.kind is EpexTransitionKind.CHEAPEST_BLOCK_ENDED
+    assert ended.block == epex_block(first, block_slots=1)
+    assert started.kind is EpexTransitionKind.CHEAPEST_BLOCK_STARTED
+    assert started.block == epex_block(second, block_slots=1)
+
+
+def test_check_times_are_ordered_across_the_repeated_hour() -> None:
+    """The second 02:10 of the night the clocks go back is later than the first 02:50."""
+    tz = ZoneInfo("Europe/Brussels")
+    first = datetime(2026, 10, 25, 2, 50, tzinfo=tz)
+    second = datetime(2026, 10, 25, 2, 10, tzinfo=tz, fold=1)
+    event = HappyHourEvent()
+    assert happy_hour_transitions(event, event, second, previous_now=first) == ()
+    with pytest.raises(EngieBeInvalidArgumentsError, match="must not be after now"):
+        happy_hour_transitions(event, event, first, previous_now=second)
+
+
+def test_first_check_without_a_baseline_is_accepted() -> None:
+    event = HappyHourEvent(windows=(_window(_START),))
+    assert happy_hour_transitions(None, event, _NOW, previous_now=None) == ()
+    with pytest.raises(EngieBeInvalidArgumentsError, match="timezone-aware"):
+        happy_hour_transitions(None, event, _NOW.replace(tzinfo=None), previous_now=None)
+
+
 def test_happy_hour_missed_between_two_checks_stays_silent() -> None:
     event = HappyHourEvent(windows=(_window(_START),))
     before = _START - timedelta(minutes=5)
