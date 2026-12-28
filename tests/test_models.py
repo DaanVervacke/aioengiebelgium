@@ -1410,6 +1410,51 @@ def test_per_kwh_sums_every_ean_of_the_division() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("second_total", "skipped"),
+    [
+        pytest.param(None, 0, id="missing_total"),
+        pytest.param(40.0, 1, id="skipped_entry"),
+    ],
+)
+def test_per_kwh_returns_none_for_incomplete_consumption(
+    second_total: float | None, skipped: int
+) -> None:
+    """A division with kWh missing gives no average instead of one that is too high."""
+    consumption = InvoiceConsumptionDetails(
+        items=(
+            InvoiceConsumptionItem(invoice_id="7", division="ELECTRICITY", consumption_total=60.0),
+            InvoiceConsumptionItem(
+                invoice_id="7", division="ELECTRICITY", consumption_total=second_total
+            ),
+        ),
+        skipped_entries=skipped,
+    )
+    composition = InvoiceComposition(
+        invoice_id="7",
+        division="ELECTRICITY",
+        energy=InvoiceCompositionComponent(amount=30.0),
+    )
+    assert composition.per_kwh(consumption) is None
+
+
+def test_per_kwh_ignores_a_missing_total_of_another_division() -> None:
+    consumption = InvoiceConsumptionDetails(
+        items=(
+            InvoiceConsumptionItem(invoice_id="7", division="ELECTRICITY", consumption_total=100.0),
+            InvoiceConsumptionItem(invoice_id="7", division="GAS"),
+        )
+    )
+    composition = InvoiceComposition(
+        invoice_id="7",
+        division="ELECTRICITY",
+        energy=InvoiceCompositionComponent(amount=30.0),
+    )
+    result = composition.per_kwh(consumption)
+    assert result is not None
+    assert result.total == 0.3
+
+
 def test_per_kwh_rejects_consumption_of_another_invoice() -> None:
     composition = InvoiceComposition(invoice_id="7", division="GAS")
     consumption = InvoiceConsumptionDetails(

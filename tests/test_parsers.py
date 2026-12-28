@@ -61,6 +61,9 @@ from aioengiebelgium.models import (
     ean_with_delivery_point_suffix,
 )
 from aioengiebelgium.parsers import (
+    _as_float_or_none,
+    _as_int_or_none,
+    _as_json_number,
     _normalize_vocab,
     _parse_tou_grid_meter,
     parse_account_balance,
@@ -448,6 +451,64 @@ def test_parse_epex_prices_48h(load_fixture: LoadFixture) -> None:
     assert len(result.slots) > 0
     starts = [s.start for s in result.slots]
     assert starts == sorted(starts)
+
+
+_UNUSABLE_NUMBERS = [
+    pytest.param(float("nan"), id="nan"),
+    pytest.param(float("inf"), id="infinity"),
+    pytest.param("NaN", id="nan_string"),
+    pytest.param("-Infinity", id="infinity_string"),
+    pytest.param(10**400, id="too_large"),
+    pytest.param(True, id="bool"),
+]
+
+
+@pytest.mark.parametrize("value", _UNUSABLE_NUMBERS)
+def test_epex_slot_with_an_unusable_price_is_skipped(value: object) -> None:
+    result = parse_epex_prices(
+        {
+            "timeSeries": [
+                {"period": "2026-05-04T01:00:00+02:00", "value": value},
+                {"period": "2026-05-04T02:00:00+02:00", "value": 62.0},
+            ]
+        }
+    )
+    assert [slot.value_eur_per_kwh for slot in result.slots] == [0.062]
+    assert result.skipped_entries == 1
+
+
+@pytest.mark.parametrize("value", _UNUSABLE_NUMBERS)
+def test_solar_slot_with_an_unusable_value_has_no_value(value: object) -> None:
+    result = parse_solar_surplus_forecasts(
+        {"forecasts": [{"details": [{"startTime": "2026-05-04T01:00:00+02:00", "value": value}]}]}
+    )
+    (slot,) = result.all_slots()
+    assert slot.value is None
+
+
+@pytest.mark.parametrize("value", _UNUSABLE_NUMBERS)
+def test_unusable_numbers_become_none(value: object) -> None:
+    assert _as_float_or_none(value) is None
+    assert _as_json_number(value) is None
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), "x", True])
+def test_unusable_integers_become_none(value: object) -> None:
+    assert _as_int_or_none(value) is None
+
+
+def test_month_report_counts_skipped_nested_entries() -> None:
+    """A malformed entry inside the month counts as skipped, like one in the history."""
+    result = parse_happy_hour_month_report(
+        {
+            "month": {
+                "energy": {"electricityOfftake": {"parts": ["bad"]}},
+                "cost": {"electricityInjection": {"supplierParts": ["bad"]}},
+            },
+            "history": ["bad"],
+        }
+    )
+    assert result.skipped_entries == 3
 
 
 def test_parse_epex_prices_rounds_eur_per_kwh() -> None:
