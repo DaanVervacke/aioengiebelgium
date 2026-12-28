@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Before 1.0, breaking changes ship as minor bumps.
 
+## [0.19.1] - 2026-12-28
+
+### Maintenance
+
+- Bump types-pyyaml
+- Bump the dev-dependencies group with 3 updates
+- Bump release-drafter/release-drafter
+
 ## [0.19.0] - 2026-12-28
 
 ### Bug Fixes
@@ -492,7 +500,8 @@ Before 1.0, breaking changes ship as minor bumps.
 
 - Initial release.
 
-[Unreleased]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.19.1...HEAD
+[0.19.1]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.18.3...v0.19.0
 [0.18.3]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.18.2...v0.18.3
 [0.18.2]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.18.1...v0.18.2
