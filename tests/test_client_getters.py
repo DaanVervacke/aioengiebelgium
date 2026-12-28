@@ -2158,8 +2158,8 @@ async def test_proactive_refresh_within_skew_margin(load_fixture: LoadFixture) -
 
 
 async def test_fresh_token_is_not_proactively_refreshed(load_fixture: LoadFixture) -> None:
-    """A token expiring comfortably in the future is used without a refresh."""
-    token = _jwt_with_exp(datetime(2100, 1, 1, tzinfo=UTC).timestamp())
+    """A token with five minutes left is used without a refresh."""
+    token = _jwt_with_exp((datetime.now(UTC) + timedelta(minutes=5)).timestamp())
     with aioresponses() as m:
         m.get(_any_query(_PRICES_URL), payload=load_fixture("prices_sample.json"))
         async with aiohttp.ClientSession() as session:

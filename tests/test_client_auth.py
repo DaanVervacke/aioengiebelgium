@@ -1,9 +1,11 @@
 """Tests for the OAuth2/PKCE + MFA authentication flow."""
 
 import asyncio
+import gc
 import hashlib
 import json
 import logging
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
@@ -1690,6 +1692,8 @@ async def test_stale_rotation_delivery_dropped(caplog: pytest.LogCaptureFixture)
         first = asyncio.ensure_future(client.async_refresh_token())
         await first_delivery_started.wait()
         second = asyncio.ensure_future(client.async_refresh_token())
+        await asyncio.wait({second}, timeout=0.05)
+        assert client.refresh_token == "refresh-2"
         third = asyncio.ensure_future(client.async_refresh_token())
         await asyncio.sleep(0)
         assert not second.done()
@@ -1928,6 +1932,28 @@ async def test_close_from_inside_the_delivery_callback_completes() -> None:
     assert delivered.is_set()
 
 
+async def test_callback_closing_the_client_during_another_close_completes() -> None:
+    """A callback may close the client while an outer close waits for that callback."""
+    delivery_started = asyncio.Event()
+    release_delivery = asyncio.Event()
+
+    async def callback(_access: str, _refresh: str) -> None:
+        delivery_started.set()
+        await release_delivery.wait()
+        await client.close()
+
+    with aioresponses() as m:
+        m.post(_q(_TOKEN_URL), payload=_TOKEN_RESPONSE)
+        client = EngieBeClient(refresh_token="old-refresh", on_token_refresh=callback)
+        refresh = asyncio.ensure_future(client.async_refresh_token())
+        await delivery_started.wait()
+        closing = asyncio.ensure_future(client.close())
+        await asyncio.sleep(0)
+        release_delivery.set()
+        await asyncio.wait_for(closing, timeout=5)
+        await asyncio.wait_for(refresh, timeout=5)
+
+
 async def test_cancelling_the_closer_lands_and_keeps_the_delivery() -> None:
     """A cancel aimed at close re-raises on it, and the drain still finishes its pair."""
     delivery_started = asyncio.Event()
@@ -1991,6 +2017,208 @@ async def test_close_waits_for_a_refresh_in_flight(monkeypatch: pytest.MonkeyPat
         )
 
     assert deliveries == [(_TOKEN_RESPONSE["access_token"], _TOKEN_RESPONSE["refresh_token"])]
+
+
+async def test_cancelled_refresh_still_rotates_and_delivers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A caller that gives up mid-refresh loses neither the new pair nor its delivery."""
+    deliveries: list[tuple[str, str]] = []
+    delivered = asyncio.Event()
+    exchange_started = asyncio.Event()
+    release_exchange = asyncio.Event()
+
+    async def stalled_exchange_token(*_args: Any, **_kwargs: Any) -> tuple[str, str]:
+        exchange_started.set()
+        await release_exchange.wait()
+        return "new-access", "new-refresh"
+
+    async def callback(access: str, refresh: str) -> None:
+        deliveries.append((access, refresh))
+        delivered.set()
+
+    monkeypatch.setattr(_tokens, "exchange_token", stalled_exchange_token)
+    client = EngieBeClient(refresh_token="old-refresh", on_token_refresh=callback)
+    refresh = asyncio.ensure_future(client.async_refresh_token())
+    await exchange_started.wait()
+    refresh.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await refresh
+    release_exchange.set()
+    await asyncio.wait_for(delivered.wait(), timeout=5)
+    await client.close()
+
+    assert client.refresh_token == "new-refresh"
+    assert deliveries == [("new-access", "new-refresh")]
+
+
+async def test_cancelled_refresh_that_fails_is_logged_without_a_loop_error(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A refresh that fails after its caller left never reaches the loop's exception handler."""
+    loop_errors: list[dict[str, Any]] = []
+    exchange_started = asyncio.Event()
+    release_exchange = asyncio.Event()
+
+    async def failing_exchange_token(*_args: Any, **_kwargs: Any) -> tuple[str, str]:
+        exchange_started.set()
+        await release_exchange.wait()
+        msg = "API error 503"
+        raise EngieBeCommunicationError(msg)
+
+    monkeypatch.setattr(_tokens, "exchange_token", failing_exchange_token)
+    asyncio.get_running_loop().set_exception_handler(lambda _loop, ctx: loop_errors.append(ctx))
+    client = EngieBeClient(refresh_token="old-refresh")
+    refresh = asyncio.ensure_future(client.async_refresh_token())
+    await exchange_started.wait()
+    refresh.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await refresh
+    with caplog.at_level(logging.DEBUG, logger="aioengiebelgium"):
+        release_exchange.set()
+        await client.close()
+        await asyncio.sleep(0)
+    gc.collect()
+
+    assert loop_errors == []
+    assert "refresh failed (EngieBeCommunicationError)" in caplog.text
+    assert client.refresh_token == "old-refresh"
+
+
+async def test_waiting_refresher_returns_after_the_pair_is_persisted() -> None:
+    """A refresh that reuses another caller's rotation also waits for the consumer's write."""
+    delivery_started = asyncio.Event()
+    release_delivery = asyncio.Event()
+
+    async def callback(_access: str, _refresh: str) -> None:
+        delivery_started.set()
+        await release_delivery.wait()
+
+    with aioresponses() as m:
+        m.post(_q(_TOKEN_URL), payload=_TOKEN_RESPONSE)
+        client = EngieBeClient(refresh_token="old-refresh", on_token_refresh=callback)
+        first = asyncio.ensure_future(client.async_refresh_token())
+        second = asyncio.ensure_future(client.async_refresh_token())
+        await delivery_started.wait()
+        done, _ = await asyncio.wait({second}, timeout=0.05)
+        assert done == set()
+        release_delivery.set()
+        assert await asyncio.wait_for(first, timeout=5) == ("new-access", "new-refresh")
+        assert await asyncio.wait_for(second, timeout=5) == ("new-access", "new-refresh")
+        await client.close()
+
+
+@pytest.mark.parametrize("endpoint", ["prices", "epex"])
+async def test_new_request_waits_until_the_pair_is_persisted(endpoint: str) -> None:
+    """A request started during a delivery is sent only once the consumer saved the pair."""
+    delivery_started = asyncio.Event()
+    release_delivery = asyncio.Event()
+    now = datetime(2026, 12, 28, tzinfo=UTC)
+
+    async def callback(_access: str, _refresh: str) -> None:
+        delivery_started.set()
+        await release_delivery.wait()
+
+    with aioresponses() as m:
+        m.post(_q(_TOKEN_URL), payload=_TOKEN_RESPONSE)
+        m.get(re.compile(".*"), payload={})
+        client = EngieBeClient(refresh_token="old-refresh", on_token_refresh=callback)
+        refresh = asyncio.ensure_future(client.async_refresh_token())
+        await delivery_started.wait()
+        request = asyncio.ensure_future(
+            client.async_get_prices("1")
+            if endpoint == "prices"
+            else client.async_get_epex_prices(now, now + timedelta(days=1))
+        )
+        await asyncio.wait({request}, timeout=0.05)
+        assert [method for method, _ in m.requests] == ["POST"]
+        release_delivery.set()
+        await asyncio.wait_for(request, timeout=5)
+        await refresh
+        await client.close()
+
+
+async def test_callback_may_call_the_client_from_its_own_tasks() -> None:
+    """Requests in tasks the callback started do not wait for that same callback."""
+    fetched: list[object] = []
+
+    async def callback(_access: str, _refresh: str) -> None:
+        fetched.extend(
+            await asyncio.gather(client.async_get_prices("1"), client.async_get_prices("2"))
+        )
+
+    client = EngieBeClient(refresh_token="old-refresh", on_token_refresh=callback)
+    with aioresponses() as m:
+        m.post(_q(_TOKEN_URL), payload=_TOKEN_RESPONSE)
+        m.get(re.compile(".*"), payload={"items": []}, repeat=True)
+        await asyncio.wait_for(client.async_refresh_token(), timeout=5)
+        await client.close()
+
+    assert len(fetched) == 2
+
+
+async def test_late_401_reuses_a_rotation_that_already_finished() -> None:
+    """A 401 for a token that was replaced meanwhile retries without a second refresh."""
+    slow_sent = asyncio.Event()
+    release_slow = asyncio.Event()
+    url = f"{BILLING_BASE_URL}/business-agreements/1/supplier-energy-prices"
+
+    async def hold_response(*_args: Any, **_kwargs: Any) -> None:
+        slow_sent.set()
+        await release_slow.wait()
+
+    with aioresponses() as m:
+        m.get(_q(url), status=401, callback=hold_response)
+        m.post(_q(_TOKEN_URL), payload=_TOKEN_RESPONSE, repeat=True)
+        m.get(_q(url), payload={"items": []})
+        client = EngieBeClient(access_token="stale", refresh_token="old-refresh")
+        request = asyncio.ensure_future(client.async_get_prices("1"))
+        await slow_sent.wait()
+        await client.async_refresh_token()
+        release_slow.set()
+        await asyncio.wait_for(request, timeout=5)
+        await client.close()
+        token_posts = _recorded(m, "POST", "/oauth/token")
+        gets = _recorded(m, "GET", url.removeprefix("https://api.engie.be"))
+
+    assert len(token_posts) == 1
+    assert gets[-1].kwargs["headers"]["authorization"] == "Bearer new-access"
+
+
+async def test_cancelled_close_still_saves_the_pair_and_closes_the_session(
+    monkeypatch: pytest.MonkeyPatch,
+    created_sessions: list[aiohttp.ClientSession],
+) -> None:
+    """A cancelled close finishes on its own, keeping the session open until the refresh is done."""
+    exchange_started = asyncio.Event()
+    release_exchange = asyncio.Event()
+    open_during_exchange: list[bool] = []
+
+    async def stalled_exchange_token(
+        session: aiohttp.ClientSession, *_args: Any, **_kwargs: Any
+    ) -> tuple[str, str]:
+        exchange_started.set()
+        await release_exchange.wait()
+        open_during_exchange.append(not session.closed)
+        return "new-access", "new-refresh"
+
+    monkeypatch.setattr(_tokens, "exchange_token", stalled_exchange_token)
+    client = EngieBeClient(refresh_token="old-refresh")
+    refresh = asyncio.ensure_future(client.async_refresh_token())
+    await exchange_started.wait()
+    closing = asyncio.ensure_future(client.close())
+    await asyncio.sleep(0)
+    closing.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await closing
+    release_exchange.set()
+    assert await asyncio.wait_for(refresh, timeout=5) == ("new-access", "new-refresh")
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+    assert open_during_exchange == [True]
+    assert created_sessions[0].closed
 
 
 async def test_refresh_waiting_on_the_lock_raises_once_closed(

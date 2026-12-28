@@ -1,5 +1,6 @@
 """The public EngieBeClient entry point."""
 
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime
@@ -171,6 +172,7 @@ class EngieBeClient:
             on_rotation=on_token_refresh,
         )
         self._closed = False
+        self._closings: set[asyncio.Task[None]] = set()
         self._flows: set[AuthFlow] = set()
 
     @property
@@ -200,6 +202,13 @@ class EngieBeClient:
     async def close(self) -> None:
         """Close the client, aborting an unfinished login flow and closing a session it created."""
         self._closed = True
+        closing = asyncio.get_running_loop().create_task(self._shut_down())
+        self._closings.add(closing)
+        closing.add_done_callback(self._closings.discard)
+        await asyncio.shield(closing)
+
+    async def _shut_down(self) -> None:
+        """Finish the login flows and token work, then close the session they use."""
         while self._flows:
             await self._flows.pop().async_abort()
         await self._tokens.aclose()
@@ -745,12 +754,14 @@ class EngieBeClient:
         self._raise_if_closed()
         if not wire.optional_auth:
             await self._tokens.ensure_fresh()
+        await self._tokens.wait_delivered()
         drop_auth = False
         retried = False
         while True:
             with_auth = not drop_auth and (
                 not wire.optional_auth or self._tokens.access_token is not None
             )
+            sent_access_token = self._tokens.access_token
             headers = self._build_headers(
                 wire.user_agent, wire.extra_headers, wire.accept, with_auth=with_auth
             )
@@ -767,7 +778,7 @@ class EngieBeClient:
                 else:
                     _LOGGER.debug("request unauthorized (401): refreshing tokens and retrying")
                     try:
-                        await self.async_refresh_token()
+                        await self._tokens.replace(sent_access_token)
                     except EngieBeError as refresh_err:
                         raise refresh_err from err
                 retried = True
