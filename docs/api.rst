@@ -72,7 +72,9 @@ not cover that division, and ``green`` is always ``None`` for gas. The
 invoice amount differs from the sum of the components: it subtracts the
 injection credit and any prepayments and can hold other lines. A correction
 invoice can carry a negative ``consumption_total``, and ``per_kwh`` then
-returns ``None``. Gas ``consumption_total`` is in kWh, while gas meter
+returns ``None``. It also returns ``None`` when an EAN of the division has no
+``consumption_total`` or when ``skipped_entries`` is not zero, because the
+average would come out too high. Gas ``consumption_total`` is in kWh, while gas meter
 readings (``InvoiceMeterRegister.current_index``) are in cubic metres.
 
 ``async_get_invoice_details`` takes the same arguments and also works for
@@ -110,6 +112,9 @@ Constants
 
 Models
 ------
+
+A number on the wire that is not finite, such as ``NaN``, or that arrives as a
+boolean is parsed as ``None``.
 
 Response models that hold lists carry ``skipped_entries``, the number of
 entries the parser dropped. The count includes entries dropped from
