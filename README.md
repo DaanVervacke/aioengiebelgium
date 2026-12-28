@@ -92,9 +92,10 @@ has to log in again.
 
 The client logs an exception raised by `on_token_refresh` and continues. It does
 not re-raise it, so handle and report storage failures inside the callback. The
-call that rotated the tokens awaits the callback before it continues, so keep it
-fast and never blocking. Closing the client waits for a delivery in flight, so a
-queued pair is never dropped by a close.
+callback runs before any other authenticated request goes out, so keep it fast and
+never blocking. Cancelling a call does not stop its refresh: the new pair still
+reaches the callback. Closing the client waits for a refresh or a delivery in
+flight, so a close never drops a pair.
 
 ## EPEX prices
 
@@ -114,11 +115,18 @@ from aioengiebelgium import EngieBeClient
 _TOKEN_FILE = Path("tokens.json")
 
 
+async def persist_tokens(access_token: str, refresh_token: str) -> None:
+    payload = json.dumps({"access": access_token, "refresh": refresh_token})
+    await asyncio.to_thread(_TOKEN_FILE.write_text, payload)
+
+
 async def main() -> None:
-    tokens = json.loads(_TOKEN_FILE.read_text())
+    raw = await asyncio.to_thread(_TOKEN_FILE.read_text)
+    tokens = json.loads(raw)
     async with EngieBeClient(
         access_token=tokens["access"],
         refresh_token=tokens["refresh"],
+        on_token_refresh=persist_tokens,
     ) as client:
         now = datetime.now(UTC)
         prices = await client.async_get_epex_prices(now, now + timedelta(days=1))
@@ -155,7 +163,7 @@ keyword-only.
 | `client_id` | `str` | `DEFAULT_CLIENT_ID` | OAuth client id used for the Auth0 flow. |
 | `access_token` | `str \| None` | `None` | Previously stored access token. Skips the login flow. |
 | `refresh_token` | `str \| None` | `None` | Previously stored refresh token. Rotated on every refresh. On its own it also skips the login flow: the first authenticated request refreshes the pair. EPEX calls do not. |
-| `on_token_refresh` | `Callable[[str, str], Awaitable[None]] \| None` | `None` | Async callback receiving the new `(access_token, refresh_token)` pair after each rotation. A pair superseded before delivery is skipped. The call that rotated awaits the callback before it continues, so keep it fast. |
+| `on_token_refresh` | `Callable[[str, str], Awaitable[None]] \| None` | `None` | Async callback receiving the new `(access_token, refresh_token)` pair after each rotation. A pair superseded before delivery is skipped. Authenticated requests wait for the callback, so keep it fast. |
 | `request_timeout` | `float` | `30.0` | Per-request timeout in seconds. |
 
 Close the client with `await client.close()`, or use it as `async with

@@ -60,15 +60,15 @@ You must persist every rotated pair durably. If you keep using the old
 refresh token after a rotation, the next refresh fails and the user has to
 log in again.
 
-The call that rotated the tokens awaits the callback before it continues,
-so the pair is persisted before any dependent request runs. Keep the
-callback fast and never blocking: a slow storage write stalls every
-authenticated request waiting on that rotation.
+Every authenticated request waits for a callback in progress, so the pair is
+persisted before the next request goes out. Keep the callback fast and never
+blocking: a slow storage write stalls those requests. Requests the callback
+makes itself do not wait.
 
-Deliveries to the callback are ordered and run in their own task, so
-cancelling a request does not stop them. A pair superseded before delivery
+The refresh and the deliveries to the callback run in their own tasks, so
+cancelling a request does not stop them. Deliveries are ordered. A pair superseded before delivery
 is dropped, so the callback always ends on the newest pair. Closing the
-client waits for a delivery in flight and delivers a rotation recorded just
+client waits for a refresh or a delivery in flight and delivers a rotation recorded just
 before the close, so a queued pair is never dropped by a close. Token work
 started after the close raises
 :class:`~aioengiebelgium.EngieBeClientClosedError`.
@@ -107,7 +107,8 @@ and a 401 on that retry raises the same error.
 
 Refreshes are serialized behind a lock. A request that waits on a refresh
 already in progress reuses its new tokens instead of starting another one.
-After a failed refresh, each waiting request tries its own refresh.
+A 401 for a token that was replaced in the meantime retries with the new
+token. After a failed refresh, each waiting request tries its own refresh.
 
 Token state
 -----------
