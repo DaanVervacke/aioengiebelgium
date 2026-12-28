@@ -41,7 +41,7 @@ class EngieBeInvoiceNotFoundError(EngieBeCommunicationError):
 
 
 class EngieBeInvalidResponseError(EngieBeError):
-    """A response below HTTP 400 that the client cannot use: not the expected JSON object."""
+    """A response below HTTP 400 the client cannot use, such as a redirect or a non-JSON body."""
 
 
 class EngieBeAuthenticationError(EngieBeError):

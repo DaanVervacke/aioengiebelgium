@@ -314,6 +314,16 @@ async def test_refresh_token_endpoint_500_is_communication_error() -> None:
         await client.close()
 
 
+async def test_refresh_undecodable_error_page_is_communication_error() -> None:
+    """A token endpoint error page that is not valid UTF-8 raises a library error."""
+    with aioresponses() as m:
+        m.post(_q(_TOKEN_URL), status=503, body=b"<html>\xe9\xff</html>")
+        client = EngieBeClient(refresh_token="old-refresh")
+        with pytest.raises(EngieBeCommunicationError, match="503"):
+            await client.async_refresh_token()
+        await client.close()
+
+
 async def test_refresh_token_response_not_json_raises_invalid_response() -> None:
     with aioresponses() as m:
         m.post(_q(_TOKEN_URL), body="<html>totally fine</html>", content_type="text/html")

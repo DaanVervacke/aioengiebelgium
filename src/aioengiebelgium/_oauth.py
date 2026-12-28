@@ -60,7 +60,7 @@ async def exchange_token(
         timeout=timeout,
     ) as response:
         if response.status >= HTTPStatus.BAD_REQUEST:
-            raise _token_endpoint_error(response.status, await response.text())
+            raise _token_endpoint_error(response.status, await response.text(errors="replace"))
         result = await json_object(response)
     access_token = result.get("access_token")
     refresh_token = result.get("refresh_token")
