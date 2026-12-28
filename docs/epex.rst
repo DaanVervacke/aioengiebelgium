@@ -21,11 +21,18 @@ The example loads the token pair stored by the :doc:`quickstart` example.
    _TOKEN_FILE = Path("tokens.json")
 
 
+   async def persist_tokens(access_token: str, refresh_token: str) -> None:
+       payload = json.dumps({"access": access_token, "refresh": refresh_token})
+       await asyncio.to_thread(_TOKEN_FILE.write_text, payload)
+
+
    async def main() -> None:
-       stored = json.loads(_TOKEN_FILE.read_text())
+       raw = await asyncio.to_thread(_TOKEN_FILE.read_text)
+       stored = json.loads(raw)
        async with EngieBeClient(
            access_token=stored["access"],
            refresh_token=stored["refresh"],
+           on_token_refresh=persist_tokens,
        ) as client:
            now = datetime.now(UTC)
            prices = await client.async_get_epex_prices(now, now + timedelta(days=1))

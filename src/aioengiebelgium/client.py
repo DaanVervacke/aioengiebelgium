@@ -1,5 +1,6 @@
 """The public EngieBeClient entry point."""
 
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime
@@ -164,13 +165,15 @@ class EngieBeClient:
         self._request_timeout = request_timeout
         self._tokens = TokenLifecycle(
             client_id=client_id,
-            session_provider=self._ensure_session,
+            session_provider=self._refresh_session,
             timeout=request_timeout,
             access_token=access_token,
             refresh_token=refresh_token,
             on_rotation=on_token_refresh,
         )
         self._closed = False
+        self._session_released = False
+        self._closings: set[asyncio.Task[None]] = set()
         self._flows: set[AuthFlow] = set()
 
     @property
@@ -200,11 +203,21 @@ class EngieBeClient:
     async def close(self) -> None:
         """Close the client, aborting an unfinished login flow and closing a session it created."""
         self._closed = True
-        while self._flows:
-            await self._flows.pop().async_abort()
-        await self._tokens.aclose()
-        if self._api is not None:
-            await self._api.close_if_owned()
+        closing = asyncio.get_running_loop().create_task(self._shut_down())
+        self._closings.add(closing)
+        closing.add_done_callback(self._closings.discard)
+        await asyncio.shield(closing)
+
+    async def _shut_down(self) -> None:
+        """Abort the login flows, finish token work, then close the session."""
+        try:
+            while self._flows:
+                await self._flows.pop().async_abort()
+            await self._tokens.aclose()
+        finally:
+            self._session_released = True
+            if self._api is not None:
+                await self._api.close_if_owned()
 
     async def __aenter__(self) -> Self:
         self._raise_if_closed()
@@ -676,11 +689,21 @@ class EngieBeClient:
         if self._closed:
             raise EngieBeClientClosedError(_CLOSED_MESSAGE)
 
+    def _raise_if_request_refused(self) -> None:
+        """Raise once closed, except for a running token callback until the session is released."""
+        if self._session_released or not self._tokens.inside_delivery():
+            self._raise_if_closed()
+
     def _ensure_session(self) -> aiohttp.ClientSession:
-        self._raise_if_closed()
+        self._raise_if_request_refused()
         if self._api is None:
             self._api = _transport.OwnedSession(aiohttp.ClientSession(), owned=True)
         return self._api.session
+
+    def _refresh_session(self) -> aiohttp.ClientSession:
+        """The session for a token refresh, which a close always refuses."""
+        self._raise_if_closed()
+        return self._ensure_session()
 
     def _build_headers(
         self,
@@ -742,15 +765,17 @@ class EngieBeClient:
         perform: Callable[[dict[str, str]], Awaitable[ResultT]],
     ) -> ResultT:
         """Make an authenticated request, refreshing proactively then on 401."""
-        self._raise_if_closed()
+        self._raise_if_request_refused()
         if not wire.optional_auth:
             await self._tokens.ensure_fresh()
+        await self._tokens.wait_delivered()
         drop_auth = False
         retried = False
         while True:
             with_auth = not drop_auth and (
                 not wire.optional_auth or self._tokens.access_token is not None
             )
+            sent_access_token = self._tokens.access_token
             headers = self._build_headers(
                 wire.user_agent, wire.extra_headers, wire.accept, with_auth=with_auth
             )
@@ -767,7 +792,7 @@ class EngieBeClient:
                 else:
                     _LOGGER.debug("request unauthorized (401): refreshing tokens and retrying")
                     try:
-                        await self.async_refresh_token()
+                        await self._tokens.replace(sent_access_token)
                     except EngieBeError as refresh_err:
                         raise refresh_err from err
                 retried = True
