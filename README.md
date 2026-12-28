@@ -92,10 +92,10 @@ has to log in again.
 
 The client logs an exception raised by `on_token_refresh` and continues. It does
 not re-raise it, so handle and report storage failures inside the callback. The
-callback runs before any other authenticated request goes out, so keep it fast and
-never blocking. Cancelling a call does not stop its refresh: the new pair still
-reaches the callback. Closing the client waits for a refresh or a delivery in
-flight, so a close never drops a pair.
+callback may call the client itself. Every other authenticated request waits while
+the callback runs, so keep it fast and never blocking, and do not let it wait for a
+lock or task that is itself waiting on a client request. Cancelling a call does not
+stop its refresh: the new pair still reaches the callback.
 
 ## EPEX prices
 
@@ -169,9 +169,9 @@ keyword-only.
 Close the client with `await client.close()`, or use it as `async with
 EngieBeClient(...) as client:`. The session is closed only if the client created
 it. A close aborts any login flow the client started that has not finished,
-waits for an in-flight `on_token_refresh` delivery and delivers a rotation
-recorded just before the close. Token work started after the close
-raises `EngieBeClientClosedError`.
+waits for a refresh or an `on_token_refresh` delivery in flight and delivers a
+rotation recorded just before the close. Cancelling `close()` does not stop the
+shutdown. Token work started after the close raises `EngieBeClientClosedError`.
 
 ### Token state
 

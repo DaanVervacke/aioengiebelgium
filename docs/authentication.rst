@@ -60,16 +60,19 @@ You must persist every rotated pair durably. If you keep using the old
 refresh token after a rotation, the next refresh fails and the user has to
 log in again.
 
-Every authenticated request waits for a callback in progress, so the pair is
-persisted before the next request goes out. Keep the callback fast and never
+Every authenticated request waits while the callback runs, so a new pair is
+persisted before a request uses it. Keep the callback fast and never
 blocking: a slow storage write stalls those requests. Requests the callback
-makes itself do not wait.
+makes itself do not wait. The callback must not wait for a lock or task that
+is itself waiting on a client request, because neither would ever finish.
 
 The refresh and the deliveries to the callback run in their own tasks, so
 cancelling a request does not stop them. Deliveries are ordered. A pair superseded before delivery
 is dropped, so the callback always ends on the newest pair. Closing the
 client waits for a refresh or a delivery in flight and delivers a rotation recorded just
-before the close, so a queued pair is never dropped by a close. Token work
+before the close, so a queued pair is never dropped by a close. A callback
+that closes the client must await ``close()``: a close it leaves running in
+another task does not wait for that callback. Token work
 started after the close raises
 :class:`~aioengiebelgium.EngieBeClientClosedError`.
 
@@ -130,5 +133,6 @@ for closing it.
 Close the client with ``await client.close()`` or use it as
 ``async with``. A close aborts any login flow the client started that has not
 finished, waits for token work in flight or queued,
-then refuses new token work. A closed client raises
+then refuses new token work. Cancelling ``close()`` does not stop the
+shutdown. A closed client raises
 :class:`~aioengiebelgium.EngieBeClientClosedError`.
