@@ -268,7 +268,7 @@ Client errors derive from `EngieBeError`, which carries an optional HTTP
 | `EngieBeEpexNotPublishedError` | `EngieBeCommunicationError` | EPEX day-ahead prices are not yet published for the requested window (HTTP 404). |
 | `EngieBeInvoiceNotSettledError` | `EngieBeCommunicationError` | The invoice has no end date, so it has no composition (HTTP 400). Prepayments are like this, and so is an occasional periodic invoice. |
 | `EngieBeInvoiceNotFoundError` | `EngieBeCommunicationError` | The invoice does not exist or belongs to another business agreement (HTTP 404). |
-| `EngieBeInvalidResponseError` | `EngieBeError` | A response below HTTP 400 that the client cannot use: a body that is not the expected JSON object, or a status outside 2xx from a call that expects no body. |
+| `EngieBeInvalidResponseError` | `EngieBeError` | A response below HTTP 400 that the client cannot use: a body that is not the expected JSON object, or a status outside 2xx, such as a redirect, from a call that expects a file or no body. |
 | `EngieBeAuthenticationError` | `EngieBeError` | Authentication errors: bad credentials, no token held, an expired or rejected token, an ambiguous login response, or an MFA submit after the flow finished. |
 | `EngieBeMfaError` | `EngieBeAuthenticationError` | MFA-related errors, such as an invalid code. |
 | `EngieBeCaptchaRequiredError` | `EngieBeAuthenticationError` | A page in the login flow requested a captcha, which the client cannot solve. The IP address is likely flagged, so retry from another network. |

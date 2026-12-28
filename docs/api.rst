@@ -25,6 +25,9 @@ Argument               Meaning
 ``request_timeout``    Per-request timeout in seconds. Defaults to ``30.0``.
 =====================  ==========================================================
 
+Debug logs show the path of each request with customer, agreement and EAN
+numbers replaced by ``***``.
+
 ``async_activate_happy_hour_service`` and ``async_cancel_happy_hour_service``
 change the customer's ENGIE service. They were built from the ENGIE Smart
 App's API contract and have not been run against a live account. An
