@@ -559,7 +559,10 @@ integration. The EPEX, happy-hour and solar transition functions compare
 successful fetch and the time of that check. The same fetch can be both
 ``previous`` and ``current``, so a slot or window that starts as time passes
 fires once. A window that both starts and ends between two checks does not
-fire, so check more often than the shortest window you care about.
+fire, so check more often than the shortest window you care about. When the
+two checks fall in different happy hours or price blocks, the end of the first
+and the start of the second both fire. Solar surplus windows have no fixed
+start and end, so two checks that both meet the criterion fire nothing.
 
 ``previous=None`` means no baseline yet and never fires. ``previous_now`` may
 be ``None`` only in that case. A missing ``previous_now``, or one later than
