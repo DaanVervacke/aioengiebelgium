@@ -135,6 +135,17 @@ def test_main_reports_unclaimed_method(repo: Path, capsys: pytest.CaptureFixture
     assert "async_get_prices" in capsys.readouterr().out
 
 
+def test_main_reports_claim_of_a_missing_method(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(
+        repo / ".bruno" / "old.yml",
+        _PRICES_REQ.replace("async_get_prices", "async_get_old_prices"),
+    )
+    assert drift.main() == 1
+    assert "async_get_old_prices" in capsys.readouterr().out
+
+
 def test_main_reports_missing_base_url(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _write(repo / ".bruno" / "environments" / "CI.yml", "name: CI\nvariables: []\n")
     assert drift.main() == 1

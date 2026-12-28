@@ -197,7 +197,7 @@ shutdown. Token work started after the close raises `EngieBeClientClosedError`.
 
 | Method | Returns | Notes |
 | --- | --- | --- |
-| `async_start_authentication(username, password, mfa_method=MfaMethod.SMS, *, auth_session=None)` | `AuthFlow` | Runs the credentials phase of the login and returns an `AuthFlow` awaiting the MFA code. |
+| `async_start_authentication(username, password, mfa_method=MfaMethod.SMS, *, auth_session=None)` | `AuthFlow` | Runs the credentials phase of the login and returns an `AuthFlow` awaiting the MFA code. The login never uses the `session` of the constructor, because it needs its own cookies. It opens a session for each login, or uses `auth_session`, which you close yourself. |
 | `AuthFlow.async_submit_mfa(code)` | `tuple[str, str]` | Submits the MFA code, finishes the login and returns `(access_token, refresh_token)`. After an `EngieBeMfaError` the flow stays open, so you can submit a new code. A submit after the flow finished, including after `async_abort()` or a client close, raises `EngieBeAuthenticationError`. |
 | `AuthFlow.async_abort()` | `None` | Abandons the flow and closes the login session if the flow created it. |
 | `async with flow:` | `AuthFlow` | Calls `async_abort()` when the block exits, so an unfinished flow never leaves its login session open. |
@@ -224,7 +224,7 @@ duplicate start time. A non-zero count means the response is incomplete.
 | `async_get_peaks(business_agreement_number, ean, start_date, end_date, *, include_daily_peaks=True, include_captar=False)` | `PeaksResponse` | Capacity tariff peaks over a date range, one `PeaksMonthItem` per calendar month intersecting it. `end_date` is exclusive (the half-open range `[start_date, end_date)`). For a start equal to the end the server has answered with both an empty response and a month item with empty daily peaks, so do not rely on either shape. Daily peaks are limited to the range, while `peak_of_the_month`, `previous_peak_of_the_month` and `captar` always cover the whole month. Pass `include_captar=True` for the running capacity-tariff average that the tariff is billed on. The server omits it before the capacity-tariff period and in its first month and has omitted it sporadically on other months, so treat `None` as no data. |
 | `async_get_happy_hour_event(business_agreement_number)` | `HappyHourEvent` | Today's and tomorrow's happy hour windows. |
 | `async_get_happy_hour_month_report(business_agreement_number, year, month)` | `HappyHourMonthReport` | The happy hour month report with its electricity and gas usage, cost breakdowns and the month total. |
-| `async_get_usage_details(business_agreement_number, start_date, end_date, granularity=UsageGranularity.HOURLY, *, include_simulation=False, ean=None)` | `UsageDetailsResponse` | Energy usage and costs for a date range, per hour, day, month or year. `end_date` is exclusive, so a start equal to the end returns no items. Gas energy (kWh) and cost come back next to electricity when the business agreement has a gas contract. Pass `ean` as the 18-digit EAN with its `_ID<n>` suffix to get one meter only. Any other shape, such as a bare EAN, raises `EngieBeInvalidArgumentsError`. A gas EAN leaves `electricity`, `energy` and `costs` at `None`, and an electricity EAN leaves `gas` at `None`. `gas_and_electricity_cost` then holds that meter's cost only. |
+| `async_get_usage_details(business_agreement_number, start_date, end_date, granularity=UsageGranularity.HOURLY, *, include_simulation=False, ean=None)` | `UsageDetailsResponse` | Energy usage and costs for a date range, per hour, day, month or year. `end_date` is exclusive, so a start equal to the end returns no items. Gas energy (kWh) and cost come back next to electricity when the business agreement has a gas contract. Pass `ean` as the 18-digit EAN with its `_ID<n>` suffix to get one meter only. Any other shape, such as a bare EAN, raises `EngieBeInvalidArgumentsError`. A gas EAN leaves `electricity`, `energy` and `costs` at `None`, and an electricity EAN leaves `gas` at `None`. `gas_and_electricity_cost` then holds that meter's cost only. Without `include_simulation=True`, ENGIE only covers the active contract, so a range in an earlier contract comes back empty. |
 | `async_get_solar_surplus_forecasts(business_agreement_number, delivery_point_id)` | `SolarSurplusForecasts` | Solar surplus forecasts for a delivery point, given as the EAN with its `_ID<n>` suffix. Raises `EngieBeInvalidArgumentsError` for any other shape. |
 | `async_get_feature_flag(business_agreement_number, flag)` | `FeatureFlag` | Query a boolean feature flag for a business agreement. |
 | `async_get_tou_schedules(business_agreement_number)` | `TouSchedulesResponse` | Time-of-use tariff schedules. |
@@ -305,6 +305,9 @@ Catch a subclass before its parent. Invalid arguments raise
 - A `start_date` after the `end_date`, an EPEX datetime without a timezone,
   or a `from_dt` after `to_dt`.
 - A `vehicle_id` or `session_id` that is not a positive integer.
+- A `target_battery_level` that is not an integer from 0 to 100, a
+  `direct` that is not a bool, or a `departure_time_override` that has no
+  timezone, is more than 7 days ahead or is combined with `direct=True`.
 - A negative `page_number` or a `page_size` below 1.
 - An invoice id that is not all digits, or a `division` other than
   `"ELECTRICITY"` or `"GAS"`.

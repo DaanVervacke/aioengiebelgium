@@ -227,12 +227,18 @@ def main() -> int:
 
     failures: list[str] = []
 
+    methods = public_client_methods()
     claimed = claimed_methods(requests)
     failures.extend(
         f"EngieBeClient::{method} has no Bruno request. Either add one under "
         f".bruno/ whose docs say 'Mirrors EngieBeClient::{method}', or if it is "
         f"not an endpoint method, add it to EXEMPT_METHODS in this script."
-        for method in sorted(public_client_methods() - claimed)
+        for method in sorted(methods - claimed)
+    )
+    failures.extend(
+        f"A Bruno request claims EngieBeClient::{method}, which is not an endpoint "
+        f"method of the client. Correct the name or remove the request."
+        for method in sorted(claimed - methods)
     )
 
     per_env = env_values()
@@ -263,7 +269,7 @@ def main() -> int:
         return 1
 
     print(
-        f"Bruno collection is in sync: {len(public_client_methods())} endpoint "
+        f"Bruno collection is in sync: {len(methods)} endpoint "
         f"methods, {len(base_urls())} base URLs and {len(feature_flag_values())} "
         f"feature flags all accounted for.",
     )
