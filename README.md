@@ -171,7 +171,7 @@ EngieBeClient(...) as client:`. The session is closed only if the client created
 it. A close aborts any login flow the client started that has not finished,
 waits for a refresh or an `on_token_refresh` delivery in flight and delivers a
 rotation recorded just before the close. The callback can still make requests until
-it returns. Cancelling `close()` does not stop the
+it returns, unless it closed the client itself. Cancelling `close()` does not stop the
 shutdown. Token work started after the close raises `EngieBeClientClosedError`.
 
 ### Token state
