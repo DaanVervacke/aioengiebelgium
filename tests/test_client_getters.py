@@ -2304,10 +2304,7 @@ async def test_invoice_400_and_500_stay_generic(
     path: str,
     call: Callable[[EngieBeClient], Awaitable[object]],
 ) -> None:
-    """A 400 or 500 from consumption-details or invoice-details stays generic.
-
-    An outage answers 500 too, so the status alone says nothing about the invoice.
-    """
+    """A 400 or 500 stays generic, because an outage answers 500 for any invoice too."""
     with aioresponses() as m:
         m.get(_any_query(_invoice_url() + "/" + path), status=status)
         async with aiohttp.ClientSession() as session:

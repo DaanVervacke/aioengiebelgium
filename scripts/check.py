@@ -1,7 +1,4 @@
-"""Local CI gate: run every check tool in order and exit with the first failure's code.
-
-CI runs this gate, then builds the documentation and checks the wheel.
-"""
+"""Run every check tool in order and exit with the first failure's code."""
 
 import subprocess
 import sys
