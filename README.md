@@ -143,10 +143,11 @@ as `previous` and `previous_now`. Check again as time passes, even when the data
 is the same: a price slot or happy hour that starts between two checks then
 fires once. A window that both starts and ends between two checks does not fire.
 A jump from one happy hour or price block to a later one fires both the end and the
-start.
+start. Back-to-back happy hours count as one, so the change between them does not
+fire.
 A `None` baseline never fires. After a failed or partial fetch, keep the
 previous baseline and its time. The supplier price functions compare two
-`EanPrices` values and take no times.
+`ActiveTouPrice` values and take no times.
 
 ## API reference
 
