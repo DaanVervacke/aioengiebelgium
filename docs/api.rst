@@ -25,7 +25,7 @@ Argument               Meaning
 ``request_timeout``    Per-request timeout in seconds. Defaults to ``30.0``.
 =====================  ==========================================================
 
-Debug logs show the path of each request with customer, agreement and EAN
+Debug logs show the path of each request with customer, agreement, invoice and EAN
 numbers replaced by ``***``.
 
 ``async_activate_happy_hour_service`` and ``async_cancel_happy_hour_service``
