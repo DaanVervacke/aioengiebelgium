@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -102,21 +103,27 @@ def _solar_at(
     "invoke",
     [
         pytest.param(
-            lambda now: happy_hour_transitions(None, HappyHourEvent(), now),
+            lambda now: happy_hour_transitions(None, HappyHourEvent(), now, previous_now=now),
             id="happy_hour",
         ),
         pytest.param(
             lambda now: epex_threshold_transitions(
-                None, _epex_payload((0.10,)), now, threshold_eur_per_kwh=0.08, direction="below"
+                None,
+                _epex_payload((0.10,)),
+                now,
+                previous_now=now,
+                threshold_eur_per_kwh=0.08,
+                direction="below",
             ),
             id="epex_threshold",
         ),
         pytest.param(
-            lambda now: epex_slot_transitions(None, _epex_payload((0.10,)), now), id="epex_slot"
+            lambda now: epex_slot_transitions(None, _epex_payload((0.10,)), now, previous_now=now),
+            id="epex_slot",
         ),
         pytest.param(
             lambda now: epex_block_transitions(
-                None, _epex_payload((0.10, 0.05)), now, block_slots=2
+                None, _epex_payload((0.10, 0.05)), now, previous_now=now, block_slots=2
             ),
             id="epex_block",
         ),
@@ -125,6 +132,7 @@ def _solar_at(
                 None,
                 _solar_at(0, level="low_surplus"),
                 now,
+                previous_now=now,
                 level=SolarSurplusLevel.LOW_SURPLUS,
                 direction="rose",
             ),
@@ -132,13 +140,22 @@ def _solar_at(
         ),
         pytest.param(
             lambda now: solar_surplus_value_transitions(
-                None, _solar_at(0, value=1.0), now, value_kwh=0.5, direction="above"
+                None,
+                _solar_at(0, value=1.0),
+                now,
+                previous_now=now,
+                value_kwh=0.5,
+                direction="above",
             ),
             id="solar_value",
         ),
         pytest.param(
             lambda now: solar_surplus_window_transitions(
-                None, _solar_at(0, level="low_surplus"), now, level=SolarSurplusLevel.LOW_SURPLUS
+                None,
+                _solar_at(0, level="low_surplus"),
+                now,
+                previous_now=now,
+                level=SolarSurplusLevel.LOW_SURPLUS,
             ),
             id="solar_window",
         ),
@@ -357,11 +374,114 @@ def test_solar_surplus_value_at_least_membership() -> None:
     assert solar_surplus_value_at_least(forecasts, value_kwh=0.5, now=_NOW) is False
 
 
+def test_happy_hour_fires_as_the_clock_passes_an_announced_window() -> None:
+    """One unchanged fetch reports the start and the end of a window announced earlier."""
+    window = _window(_START)
+    event = HappyHourEvent(windows=(window,))
+    before = _START - timedelta(minutes=5)
+    inside = _START + timedelta(minutes=5)
+    after = _START + timedelta(hours=2)
+    assert happy_hour_transitions(event, event, inside, previous_now=before) == (
+        HappyHourTransition(HappyHourTransitionKind.STARTED, window),
+    )
+    assert happy_hour_transitions(event, event, after, previous_now=inside) == (
+        HappyHourTransition(HappyHourTransitionKind.ENDED, window),
+    )
+
+
+def test_happy_hour_missed_between_two_checks_stays_silent() -> None:
+    event = HappyHourEvent(windows=(_window(_START),))
+    before = _START - timedelta(minutes=5)
+    after = _START + timedelta(hours=2, minutes=5)
+    assert happy_hour_transitions(event, event, after, previous_now=before) == ()
+
+
+def test_unchanged_epex_day_fires_each_transition_once() -> None:
+    """Polling one unchanged day reports every slot, crossing and block edge exactly once."""
+    payload = _epex_payload((0.20, 0.05, 0.06, 0.20))
+    polls = [_START + timedelta(minutes=10 * step) for step in range(24)]
+    kinds: list[EpexTransitionKind] = []
+    for previous_now, now in pairwise(polls):
+        found = (
+            *epex_slot_transitions(payload, payload, now, previous_now=previous_now),
+            *epex_threshold_transitions(
+                payload,
+                payload,
+                now,
+                previous_now=previous_now,
+                threshold_eur_per_kwh=0.10,
+                direction="below",
+            ),
+            *epex_threshold_transitions(
+                payload,
+                payload,
+                now,
+                previous_now=previous_now,
+                threshold_eur_per_kwh=0.10,
+                direction="above",
+            ),
+            *epex_block_transitions(
+                payload, payload, now, previous_now=previous_now, block_slots=2
+            ),
+        )
+        kinds.extend(transition.kind for transition in found)
+    assert kinds == [
+        EpexTransitionKind.SLOT_CHANGED,
+        EpexTransitionKind.PRICE_CROSSED_BELOW,
+        EpexTransitionKind.CHEAPEST_BLOCK_STARTED,
+        EpexTransitionKind.SLOT_CHANGED,
+        EpexTransitionKind.SLOT_CHANGED,
+        EpexTransitionKind.PRICE_CROSSED_ABOVE,
+        EpexTransitionKind.CHEAPEST_BLOCK_ENDED,
+    ]
+
+
+def test_solar_transitions_fire_as_the_clock_passes_a_slot() -> None:
+    forecasts = _solar(
+        _solar_slot(_START, value=0.1, level="no_surplus"),
+        _solar_slot(_START + timedelta(hours=1), value=0.9, level="high_surplus"),
+    )
+    later = _NOW + timedelta(hours=1)
+    (level,) = solar_surplus_level_transitions(
+        forecasts,
+        forecasts,
+        later,
+        previous_now=_NOW,
+        level=SolarSurplusLevel.LOW_SURPLUS,
+        direction="rose",
+    )
+    (value,) = solar_surplus_value_transitions(
+        forecasts, forecasts, later, previous_now=_NOW, value_kwh=0.5, direction="above"
+    )
+    (window,) = solar_surplus_window_transitions(
+        forecasts, forecasts, later, previous_now=_NOW, value_kwh=0.5
+    )
+    assert level.kind is SolarSurplusTransitionKind.LEVEL_ROSE
+    assert value.kind is SolarSurplusTransitionKind.VALUE_CROSSED_ABOVE
+    assert window.kind is SolarSurplusTransitionKind.WINDOW_STARTED
+    assert window.previous_slot == forecasts.all_slots()[0]
+    assert window.slot == forecasts.all_slots()[1]
+
+
+@pytest.mark.parametrize(
+    ("previous_now", "message"),
+    [
+        pytest.param(None, "previous_now is required", id="missing"),
+        pytest.param(_NOW + timedelta(seconds=1), "must not be after now", id="after_now"),
+        pytest.param(_NOW.replace(tzinfo=None), "timezone-aware", id="naive"),
+    ],
+)
+def test_unusable_previous_now_raises(previous_now: datetime | None, message: str) -> None:
+    event = HappyHourEvent()
+    with pytest.raises(EngieBeInvalidArgumentsError, match=message):
+        happy_hour_transitions(event, event, _NOW, previous_now=previous_now)
+
+
 def test_happy_hour_started_at_window_boundary() -> None:
     window = _window(_START)
     previous = HappyHourEvent()
     current = HappyHourEvent(windows=(window,))
-    transitions = happy_hour_transitions(previous, current, _START)
+    transitions = happy_hour_transitions(previous, current, _START, previous_now=_START)
     assert transitions == (HappyHourTransition(HappyHourTransitionKind.STARTED, window),)
 
 
@@ -370,27 +490,29 @@ def test_happy_hour_ended_at_window_boundary() -> None:
     previous = HappyHourEvent(windows=(window,))
     current = HappyHourEvent()
     now = _START + timedelta(hours=1)
-    transitions = happy_hour_transitions(previous, current, now)
+    transitions = happy_hour_transitions(previous, current, now, previous_now=now)
     assert transitions == (HappyHourTransition(HappyHourTransitionKind.ENDED, window),)
 
 
 def test_happy_hour_active_at_attach_never_fires() -> None:
     window = _window(_START)
     previous = HappyHourEvent(windows=(window,))
-    transitions = happy_hour_transitions(previous, previous, _NOW)
+    transitions = happy_hour_transitions(previous, previous, _NOW, previous_now=_NOW)
     assert transitions == ()
 
 
 def test_happy_hour_inactive_at_attach_never_fires() -> None:
     previous = HappyHourEvent()
-    transitions = happy_hour_transitions(previous, previous, _NOW)
+    transitions = happy_hour_transitions(previous, previous, _NOW, previous_now=_NOW)
     assert transitions == ()
 
 
 def test_happy_hour_empty_successful_fetch_ends_active_window() -> None:
     window = _window(_START)
     previous = HappyHourEvent(windows=(window,))
-    transitions = happy_hour_transitions(previous, HappyHourEvent(windows=()), _NOW)
+    transitions = happy_hour_transitions(
+        previous, HappyHourEvent(windows=()), _NOW, previous_now=_NOW
+    )
     assert transitions == (HappyHourTransition(HappyHourTransitionKind.ENDED, window),)
 
 
@@ -401,8 +523,8 @@ def test_happy_hour_overlapping_windows_collapse_to_any_active() -> None:
     now = _START + timedelta(hours=2, minutes=30)
     previous = HappyHourEvent(windows=(first, second))
     current = HappyHourEvent(windows=(second,))
-    assert happy_hour_transitions(previous, current, now) == ()
-    started = happy_hour_transitions(HappyHourEvent(), current, now)
+    assert happy_hour_transitions(previous, current, now, previous_now=now) == ()
+    started = happy_hour_transitions(HappyHourEvent(), current, now, previous_now=now)
     assert started == (HappyHourTransition(HappyHourTransitionKind.STARTED, second),)
 
 
@@ -413,7 +535,7 @@ def test_happy_hour_ended_across_fall_back_dst() -> None:
     )
     now = datetime(2026, 10, 25, 2, 45, tzinfo=_BRUSSELS)
     transitions = happy_hour_transitions(
-        HappyHourEvent(windows=(window,)), HappyHourEvent(windows=()), now
+        HappyHourEvent(windows=(window,)), HappyHourEvent(windows=()), now, previous_now=now
     )
     assert transitions == (HappyHourTransition(HappyHourTransitionKind.ENDED, window),)
 
@@ -422,7 +544,7 @@ def test_epex_threshold_crossed_below() -> None:
     previous = _epex_payload((0.10,))
     current = _epex_payload((0.05,))
     transitions = epex_threshold_transitions(
-        previous, current, _NOW, threshold_eur_per_kwh=0.08, direction="below"
+        previous, current, _NOW, previous_now=_NOW, threshold_eur_per_kwh=0.08, direction="below"
     )
     assert len(transitions) == 1
     transition = transitions[0]
@@ -436,7 +558,7 @@ def test_epex_threshold_crossed_above() -> None:
     previous = _epex_payload((0.05,))
     current = _epex_payload((0.10,))
     transitions = epex_threshold_transitions(
-        previous, current, _NOW, threshold_eur_per_kwh=0.08, direction="above"
+        previous, current, _NOW, previous_now=_NOW, threshold_eur_per_kwh=0.08, direction="above"
     )
     assert len(transitions) == 1
     transition = transitions[0]
@@ -450,13 +572,23 @@ def test_epex_threshold_at_exact_threshold_never_fires() -> None:
     current = _epex_payload((0.08,))
     assert (
         epex_threshold_transitions(
-            previous, current, _NOW, threshold_eur_per_kwh=0.08, direction="below"
+            previous,
+            current,
+            _NOW,
+            previous_now=_NOW,
+            threshold_eur_per_kwh=0.08,
+            direction="below",
         )
         == ()
     )
     assert (
         epex_threshold_transitions(
-            previous, current, _NOW, threshold_eur_per_kwh=0.08, direction="above"
+            previous,
+            current,
+            _NOW,
+            previous_now=_NOW,
+            threshold_eur_per_kwh=0.08,
+            direction="above",
         )
         == ()
     )
@@ -467,7 +599,12 @@ def test_epex_threshold_no_crossing_stays_silent() -> None:
     current = _epex_payload((0.06,))
     assert (
         epex_threshold_transitions(
-            previous, current, _NOW, threshold_eur_per_kwh=0.08, direction="below"
+            previous,
+            current,
+            _NOW,
+            previous_now=_NOW,
+            threshold_eur_per_kwh=0.08,
+            direction="below",
         )
         == ()
     )
@@ -475,7 +612,12 @@ def test_epex_threshold_no_crossing_stays_silent() -> None:
     current = _epex_payload((0.11,))
     assert (
         epex_threshold_transitions(
-            previous, current, _NOW, threshold_eur_per_kwh=0.08, direction="above"
+            previous,
+            current,
+            _NOW,
+            previous_now=_NOW,
+            threshold_eur_per_kwh=0.08,
+            direction="above",
         )
         == ()
     )
@@ -486,7 +628,7 @@ def test_epex_threshold_crossed_below_quarter_hourly() -> None:
     current = _epex_payload((0.10, 0.05), duration_minutes=15)
     now = _START + timedelta(minutes=22)
     transitions = epex_threshold_transitions(
-        previous, current, now, threshold_eur_per_kwh=0.08, direction="below"
+        previous, current, now, previous_now=now, threshold_eur_per_kwh=0.08, direction="below"
     )
     assert len(transitions) == 1
     assert transitions[0].kind is EpexTransitionKind.PRICE_CROSSED_BELOW
@@ -499,7 +641,7 @@ def test_epex_threshold_crossed_above_quarter_hourly() -> None:
     current = _epex_payload((0.05, 0.12), duration_minutes=15)
     now = _START + timedelta(minutes=22)
     transitions = epex_threshold_transitions(
-        previous, current, now, threshold_eur_per_kwh=0.08, direction="above"
+        previous, current, now, previous_now=now, threshold_eur_per_kwh=0.08, direction="above"
     )
     assert len(transitions) == 1
     transition = transitions[0]
@@ -513,27 +655,56 @@ def test_epex_threshold_unknown_without_covering_slot() -> None:
     current = _epex_payload((0.05,))
     assert (
         epex_threshold_transitions(
-            previous, current, _NOW, threshold_eur_per_kwh=0.08, direction="below"
+            previous,
+            current,
+            _NOW,
+            previous_now=_NOW,
+            threshold_eur_per_kwh=0.08,
+            direction="below",
         )
         == ()
     )
     assert (
         epex_threshold_transitions(
-            _epex_payload((0.10,)), previous, _NOW, threshold_eur_per_kwh=0.08, direction="below"
+            _epex_payload((0.10,)),
+            previous,
+            _NOW,
+            previous_now=_NOW,
+            threshold_eur_per_kwh=0.08,
+            direction="below",
         )
         == ()
     )
 
 
-def test_epex_slot_changed_on_rollover() -> None:
+def test_epex_slot_changed_on_rollover_to_an_equal_price() -> None:
+    payload = _epex_payload((0.10, 0.10))
+    (transition,) = epex_slot_transitions(
+        payload, payload, _START + timedelta(hours=1), previous_now=_NOW
+    )
+    assert transition.kind is EpexTransitionKind.SLOT_CHANGED
+    assert transition.previous_slot == payload.slots[0]
+    assert transition.slot == payload.slots[1]
+
+
+def test_epex_block_ends_at_its_exact_end() -> None:
+    payload = _epex_payload((0.20, 0.05, 0.06, 0.20))
+    end = _START + timedelta(hours=3)
+    (transition,) = epex_block_transitions(
+        payload, payload, end, previous_now=end - timedelta(seconds=1), block_slots=2
+    )
+    assert transition.kind is EpexTransitionKind.CHEAPEST_BLOCK_ENDED
+
+
+def test_epex_slot_changed_on_price_revision_only() -> None:
     """An unchanged covering slot stays silent, a revised price for it fires."""
     previous = _epex_payload((0.10, 0.10))
     current = _epex_payload((0.10, 0.10))
     now = _START + timedelta(hours=1, minutes=30)
-    transitions = epex_slot_transitions(previous, current, now)
+    transitions = epex_slot_transitions(previous, current, now, previous_now=now)
     assert transitions == ()
     revised = _epex_payload((0.10, 0.12))
-    transitions = epex_slot_transitions(previous, revised, now)
+    transitions = epex_slot_transitions(previous, revised, now, previous_now=now)
     assert len(transitions) == 1
     transition = transitions[0]
     assert transition.kind is EpexTransitionKind.SLOT_CHANGED
@@ -544,7 +715,7 @@ def test_epex_slot_changed_on_rollover() -> None:
 def test_epex_slot_changed_on_price_revision_within_same_start() -> None:
     previous = _epex_payload((0.10,))
     current = _epex_payload((0.12,))
-    transitions = epex_slot_transitions(previous, current, _NOW)
+    transitions = epex_slot_transitions(previous, current, _NOW, previous_now=_NOW)
     assert len(transitions) == 1
     assert transitions[0].kind is EpexTransitionKind.SLOT_CHANGED
     assert transitions[0].slot == current.slots[0]
@@ -553,8 +724,8 @@ def test_epex_slot_changed_on_price_revision_within_same_start() -> None:
 def test_epex_slot_unknown_without_covering_slot() -> None:
     previous = _epex_payload((0.10,), start=_START + timedelta(hours=2))
     current = _epex_payload((0.05,))
-    assert epex_slot_transitions(previous, current, _NOW) == ()
-    assert epex_slot_transitions(current, previous, _NOW) == ()
+    assert epex_slot_transitions(previous, current, _NOW, previous_now=_NOW) == ()
+    assert epex_slot_transitions(current, previous, _NOW, previous_now=_NOW) == ()
 
 
 def test_epex_block_started_and_ended() -> None:
@@ -562,7 +733,7 @@ def test_epex_block_started_and_ended() -> None:
     elsewhere = _epex_payload((0.30, 0.40, 0.05, 0.05, 0.30, 0.40))
     now = _START + timedelta(hours=1, minutes=30)
 
-    started = epex_block_transitions(elsewhere, covering, now, block_slots=2)
+    started = epex_block_transitions(elsewhere, covering, now, previous_now=now, block_slots=2)
     assert len(started) == 1
     transition = started[0]
     assert transition.kind is EpexTransitionKind.CHEAPEST_BLOCK_STARTED
@@ -572,7 +743,7 @@ def test_epex_block_started_and_ended() -> None:
     assert transition.slot == covering.slots[1]
     assert transition.previous_slot == elsewhere.slots[1]
 
-    ended = epex_block_transitions(covering, elsewhere, now, block_slots=2)
+    ended = epex_block_transitions(covering, elsewhere, now, previous_now=now, block_slots=2)
     assert len(ended) == 1
     transition = ended[0]
     assert transition.kind is EpexTransitionKind.CHEAPEST_BLOCK_ENDED
@@ -590,8 +761,8 @@ def test_epex_block_unknown_when_current_payload_has_only_gapped_runs() -> None:
     )
     current = EpexPayload(slots=(first, second))
     now = _START + timedelta(hours=1, minutes=30)
-    assert epex_block_transitions(previous, current, now, block_slots=2) == ()
-    assert epex_block_transitions(current, previous, now, block_slots=2) == ()
+    assert epex_block_transitions(previous, current, now, previous_now=now, block_slots=2) == ()
+    assert epex_block_transitions(current, previous, now, previous_now=now, block_slots=2) == ()
 
 
 def test_epex_dearest_block_started_and_ended() -> None:
@@ -599,7 +770,9 @@ def test_epex_dearest_block_started_and_ended() -> None:
     elsewhere = _epex_payload((0.30, 0.05, 0.40, 0.41, 0.05, 0.05))
     now = _START + timedelta(hours=1, minutes=30)
 
-    started = epex_block_transitions(elsewhere, covering, now, block_slots=2, dearest=True)
+    started = epex_block_transitions(
+        elsewhere, covering, now, previous_now=now, block_slots=2, dearest=True
+    )
     assert len(started) == 1
     transition = started[0]
     assert transition.kind is EpexTransitionKind.DEAREST_BLOCK_STARTED
@@ -609,7 +782,9 @@ def test_epex_dearest_block_started_and_ended() -> None:
     assert transition.slot == covering.slots[1]
     assert transition.previous_slot == elsewhere.slots[1]
 
-    ended = epex_block_transitions(covering, elsewhere, now, block_slots=2, dearest=True)
+    ended = epex_block_transitions(
+        covering, elsewhere, now, previous_now=now, block_slots=2, dearest=True
+    )
     assert len(ended) == 1
     transition = ended[0]
     assert transition.kind is EpexTransitionKind.DEAREST_BLOCK_ENDED
@@ -622,22 +797,22 @@ def test_epex_block_shift_while_inside_does_not_refire() -> None:
     previous = _epex_payload((0.20, 0.05, 0.06, 0.20))
     current = _epex_payload((0.20, 0.04, 0.07, 0.20))
     now = _START + timedelta(hours=1, minutes=30)
-    assert epex_block_transitions(previous, current, now, block_slots=2) == ()
+    assert epex_block_transitions(previous, current, now, previous_now=now, block_slots=2) == ()
 
 
 def test_epex_block_unchanged_outside_does_not_fire() -> None:
     previous = _epex_payload((0.30, 0.40, 0.05, 0.05, 0.30, 0.40))
     current = _epex_payload((0.31, 0.41, 0.05, 0.05, 0.31, 0.41))
     now = _START + timedelta(hours=1, minutes=30)
-    assert epex_block_transitions(previous, current, now, block_slots=2) == ()
+    assert epex_block_transitions(previous, current, now, previous_now=now, block_slots=2) == ()
 
 
 def test_epex_block_unknown_when_payload_too_short() -> None:
     short = _epex_payload((0.10,))
     long_enough = _epex_payload((0.10, 0.05))
     now = _START
-    assert epex_block_transitions(short, long_enough, now, block_slots=2) == ()
-    assert epex_block_transitions(long_enough, short, now, block_slots=2) == ()
+    assert epex_block_transitions(short, long_enough, now, previous_now=now, block_slots=2) == ()
+    assert epex_block_transitions(long_enough, short, now, previous_now=now, block_slots=2) == ()
 
 
 def test_epex_block_stays_silent_when_fetch_no_longer_covers_now() -> None:
@@ -645,7 +820,18 @@ def test_epex_block_stays_silent_when_fetch_no_longer_covers_now() -> None:
     tomorrow = _START + timedelta(days=1)
     current = _epex_payload((0.05, 0.05, 0.30), tomorrow)
     now = _START + timedelta(hours=1, minutes=30)
-    assert epex_block_transitions(previous, current, now, block_slots=2) == ()
+    assert epex_block_transitions(previous, current, now, previous_now=now, block_slots=2) == ()
+
+
+def test_supplier_transitions_without_baseline_never_fire() -> None:
+    current = _price(value=0.10)
+    assert supplier_price_transitions(None, current) == ()
+    assert (
+        supplier_price_threshold_transitions(
+            None, current, threshold_eur_per_kwh=0.15, direction="below"
+        )
+        == ()
+    )
 
 
 def test_supplier_price_changed_on_code_rollover() -> None:
@@ -774,6 +960,7 @@ def test_solar_level_rose() -> None:
         previous,
         current,
         _NOW,
+        previous_now=_NOW,
         level=SolarSurplusLevel.LOW_SURPLUS,
         direction="rose",
     )
@@ -792,6 +979,7 @@ def test_solar_level_rose_jumping_over_intermediate_levels() -> None:
         previous,
         current,
         _NOW,
+        previous_now=_NOW,
         level=SolarSurplusLevel.LOW_SURPLUS,
         direction="rose",
     )
@@ -807,6 +995,7 @@ def test_solar_level_rose_stays_silent_when_already_at_or_above() -> None:
             previous,
             current,
             _NOW,
+            previous_now=_NOW,
             level=SolarSurplusLevel.LOW_SURPLUS,
             direction="rose",
         )
@@ -821,6 +1010,7 @@ def test_solar_level_fell() -> None:
         previous,
         current,
         _NOW,
+        previous_now=_NOW,
         level=SolarSurplusLevel.LOW_SURPLUS,
         direction="fell",
     )
@@ -838,6 +1028,7 @@ def test_solar_level_fell_stays_silent_when_still_at_or_above() -> None:
             previous,
             current,
             _NOW,
+            previous_now=_NOW,
             level=SolarSurplusLevel.LOW_SURPLUS,
             direction="fell",
         )
@@ -866,6 +1057,7 @@ def test_solar_level_unknown_never_fires(
             previous,
             current,
             _NOW,
+            previous_now=_NOW,
             level=SolarSurplusLevel.LOW_SURPLUS,
             direction="rose",
         )
@@ -881,6 +1073,7 @@ def test_solar_level_unknown_without_covering_slot() -> None:
             previous,
             current,
             _NOW,
+            previous_now=_NOW,
             level=SolarSurplusLevel.LOW_SURPLUS,
             direction="rose",
         )
@@ -891,6 +1084,7 @@ def test_solar_level_unknown_without_covering_slot() -> None:
             current,
             previous,
             _NOW,
+            previous_now=_NOW,
             level=SolarSurplusLevel.LOW_SURPLUS,
             direction="rose",
         )
@@ -902,7 +1096,7 @@ def test_solar_value_crossed_above_and_below() -> None:
     previous = _solar_at(0, value=0.4)
     current = _solar_at(0, value=0.6)
     transitions = solar_surplus_value_transitions(
-        previous, current, _NOW, value_kwh=0.5, direction="above"
+        previous, current, _NOW, previous_now=_NOW, value_kwh=0.5, direction="above"
     )
     assert len(transitions) == 1
     transition = transitions[0]
@@ -911,7 +1105,7 @@ def test_solar_value_crossed_above_and_below() -> None:
     assert transition.slot == current.all_slots()[0]
 
     transitions = solar_surplus_value_transitions(
-        current, previous, _NOW, value_kwh=0.5, direction="below"
+        current, previous, _NOW, previous_now=_NOW, value_kwh=0.5, direction="below"
     )
     assert len(transitions) == 1
     assert transitions[0].kind is SolarSurplusTransitionKind.VALUE_CROSSED_BELOW
@@ -921,11 +1115,15 @@ def test_solar_value_at_exact_threshold_never_fires() -> None:
     previous = _solar_at(0, value=0.5)
     current = _solar_at(0, value=0.5)
     assert (
-        solar_surplus_value_transitions(previous, current, _NOW, value_kwh=0.5, direction="above")
+        solar_surplus_value_transitions(
+            previous, current, _NOW, previous_now=_NOW, value_kwh=0.5, direction="above"
+        )
         == ()
     )
     assert (
-        solar_surplus_value_transitions(previous, current, _NOW, value_kwh=0.5, direction="below")
+        solar_surplus_value_transitions(
+            previous, current, _NOW, previous_now=_NOW, value_kwh=0.5, direction="below"
+        )
         == ()
     )
 
@@ -934,13 +1132,17 @@ def test_solar_value_no_crossing_stays_silent() -> None:
     previous = _solar_at(0, value=0.6)
     current = _solar_at(0, value=0.7)
     assert (
-        solar_surplus_value_transitions(previous, current, _NOW, value_kwh=0.5, direction="above")
+        solar_surplus_value_transitions(
+            previous, current, _NOW, previous_now=_NOW, value_kwh=0.5, direction="above"
+        )
         == ()
     )
     previous = _solar_at(0, value=0.3)
     current = _solar_at(0, value=0.2)
     assert (
-        solar_surplus_value_transitions(previous, current, _NOW, value_kwh=0.5, direction="below")
+        solar_surplus_value_transitions(
+            previous, current, _NOW, previous_now=_NOW, value_kwh=0.5, direction="below"
+        )
         == ()
     )
 
@@ -950,11 +1152,15 @@ def test_solar_value_none_is_unknown() -> None:
     unknown = _solar_at(0, value=None)
     current = _solar_at(0, value=0.6)
     assert (
-        solar_surplus_value_transitions(previous, unknown, _NOW, value_kwh=0.5, direction="above")
+        solar_surplus_value_transitions(
+            previous, unknown, _NOW, previous_now=_NOW, value_kwh=0.5, direction="above"
+        )
         == ()
     )
     assert (
-        solar_surplus_value_transitions(unknown, current, _NOW, value_kwh=0.5, direction="above")
+        solar_surplus_value_transitions(
+            unknown, current, _NOW, previous_now=_NOW, value_kwh=0.5, direction="above"
+        )
         == ()
     )
 
@@ -963,11 +1169,15 @@ def test_solar_value_unknown_without_covering_slot() -> None:
     previous = _solar(_solar_slot(_START + timedelta(hours=2), value=0.4))
     current = _solar_at(0, value=0.6)
     assert (
-        solar_surplus_value_transitions(previous, current, _NOW, value_kwh=0.5, direction="above")
+        solar_surplus_value_transitions(
+            previous, current, _NOW, previous_now=_NOW, value_kwh=0.5, direction="above"
+        )
         == ()
     )
     assert (
-        solar_surplus_value_transitions(current, previous, _NOW, value_kwh=0.5, direction="above")
+        solar_surplus_value_transitions(
+            current, previous, _NOW, previous_now=_NOW, value_kwh=0.5, direction="above"
+        )
         == ()
     )
 
@@ -976,7 +1186,7 @@ def test_solar_window_started_and_ended_with_level_criterion() -> None:
     previous = _solar_at(0, level="no_surplus")
     current = _solar_at(0, level="low_surplus")
     transitions = solar_surplus_window_transitions(
-        previous, current, _NOW, level=SolarSurplusLevel.LOW_SURPLUS
+        previous, current, _NOW, previous_now=_NOW, level=SolarSurplusLevel.LOW_SURPLUS
     )
     assert len(transitions) == 1
     transition = transitions[0]
@@ -986,7 +1196,7 @@ def test_solar_window_started_and_ended_with_level_criterion() -> None:
     assert transition.slot == current.all_slots()[0]
 
     transitions = solar_surplus_window_transitions(
-        current, previous, _NOW, level=SolarSurplusLevel.LOW_SURPLUS
+        current, previous, _NOW, previous_now=_NOW, level=SolarSurplusLevel.LOW_SURPLUS
     )
     assert len(transitions) == 1
     assert transitions[0].kind is SolarSurplusTransitionKind.WINDOW_ENDED
@@ -995,14 +1205,18 @@ def test_solar_window_started_and_ended_with_level_criterion() -> None:
 def test_solar_window_started_and_ended_with_value_criterion() -> None:
     previous = _solar_at(0, value=0.4)
     current = _solar_at(0, value=0.6)
-    transitions = solar_surplus_window_transitions(previous, current, _NOW, value_kwh=0.5)
+    transitions = solar_surplus_window_transitions(
+        previous, current, _NOW, previous_now=_NOW, value_kwh=0.5
+    )
     assert len(transitions) == 1
     transition = transitions[0]
     assert transition.kind is SolarSurplusTransitionKind.WINDOW_STARTED
     assert transition.level is None
     assert transition.value_kwh == 0.5
 
-    transitions = solar_surplus_window_transitions(current, previous, _NOW, value_kwh=0.5)
+    transitions = solar_surplus_window_transitions(
+        current, previous, _NOW, previous_now=_NOW, value_kwh=0.5
+    )
     assert len(transitions) == 1
     assert transitions[0].kind is SolarSurplusTransitionKind.WINDOW_ENDED
 
@@ -1014,17 +1228,27 @@ def test_solar_window_combined_criterion_requires_both() -> None:
     both = _solar_at(0, value=0.6, level="high_surplus")
     assert (
         solar_surplus_window_transitions(
-            previous, level_only, _NOW, level=SolarSurplusLevel.LOW_SURPLUS, value_kwh=0.5
+            previous,
+            level_only,
+            _NOW,
+            previous_now=_NOW,
+            level=SolarSurplusLevel.LOW_SURPLUS,
+            value_kwh=0.5,
         )
         == ()
     )
     transitions = solar_surplus_window_transitions(
-        previous, both, _NOW, level=SolarSurplusLevel.LOW_SURPLUS, value_kwh=0.5
+        previous, both, _NOW, previous_now=_NOW, level=SolarSurplusLevel.LOW_SURPLUS, value_kwh=0.5
     )
     assert len(transitions) == 1
     assert transitions[0].kind is SolarSurplusTransitionKind.WINDOW_STARTED
     transitions = solar_surplus_window_transitions(
-        both, level_only, _NOW, level=SolarSurplusLevel.LOW_SURPLUS, value_kwh=0.5
+        both,
+        level_only,
+        _NOW,
+        previous_now=_NOW,
+        level=SolarSurplusLevel.LOW_SURPLUS,
+        value_kwh=0.5,
     )
     assert len(transitions) == 1
     assert transitions[0].kind is SolarSurplusTransitionKind.WINDOW_ENDED
@@ -1044,13 +1268,13 @@ def test_solar_window_one_slot_window() -> None:
     )
     now = _START + timedelta(hours=1, minutes=30)
     started = solar_surplus_window_transitions(
-        all_dry, middle_high, now, level=SolarSurplusLevel.MINIMAL_SURPLUS
+        all_dry, middle_high, now, previous_now=now, level=SolarSurplusLevel.MINIMAL_SURPLUS
     )
     assert len(started) == 1
     assert started[0].kind is SolarSurplusTransitionKind.WINDOW_STARTED
     assert started[0].slot == middle_high.all_slots()[1]
     ended = solar_surplus_window_transitions(
-        middle_high, all_dry, now, level=SolarSurplusLevel.MINIMAL_SURPLUS
+        middle_high, all_dry, now, previous_now=now, level=SolarSurplusLevel.MINIMAL_SURPLUS
     )
     assert len(ended) == 1
     assert ended[0].kind is SolarSurplusTransitionKind.WINDOW_ENDED
@@ -1061,7 +1285,7 @@ def test_solar_window_unchanged_stays_silent() -> None:
     current = _solar_at(0, level="high_surplus")
     assert (
         solar_surplus_window_transitions(
-            previous, current, _NOW, level=SolarSurplusLevel.LOW_SURPLUS
+            previous, current, _NOW, previous_now=_NOW, level=SolarSurplusLevel.LOW_SURPLUS
         )
         == ()
     )
@@ -1069,7 +1293,7 @@ def test_solar_window_unchanged_stays_silent() -> None:
     current = _solar_at(0, level="no_data")
     assert (
         solar_surplus_window_transitions(
-            previous, current, _NOW, level=SolarSurplusLevel.LOW_SURPLUS
+            previous, current, _NOW, previous_now=_NOW, level=SolarSurplusLevel.LOW_SURPLUS
         )
         == ()
     )
@@ -1079,7 +1303,7 @@ def test_solar_window_revision_shrinking_window_around_now_fires_ended() -> None
     previous = _solar_at(0, level="high_surplus")
     shrunk = _solar_at(0, level="no_surplus")
     transitions = solar_surplus_window_transitions(
-        previous, shrunk, _NOW, level=SolarSurplusLevel.LOW_SURPLUS
+        previous, shrunk, _NOW, previous_now=_NOW, level=SolarSurplusLevel.LOW_SURPLUS
     )
     assert len(transitions) == 1
     assert transitions[0].kind is SolarSurplusTransitionKind.WINDOW_ENDED
@@ -1090,13 +1314,13 @@ def test_solar_window_unknown_without_covering_slot() -> None:
     current = _solar_at(0, level="high_surplus")
     assert (
         solar_surplus_window_transitions(
-            previous, current, _NOW, level=SolarSurplusLevel.LOW_SURPLUS
+            previous, current, _NOW, previous_now=_NOW, level=SolarSurplusLevel.LOW_SURPLUS
         )
         == ()
     )
     assert (
         solar_surplus_window_transitions(
-            current, previous, _NOW, level=SolarSurplusLevel.LOW_SURPLUS
+            current, previous, _NOW, previous_now=_NOW, level=SolarSurplusLevel.LOW_SURPLUS
         )
         == ()
     )
@@ -1107,13 +1331,45 @@ def test_solar_window_unknown_level_never_fires() -> None:
     current = _solar_at(0, level="high_surplus")
     assert (
         solar_surplus_window_transitions(
-            previous, current, _NOW, level=SolarSurplusLevel.LOW_SURPLUS
+            previous, current, _NOW, previous_now=_NOW, level=SolarSurplusLevel.LOW_SURPLUS
         )
         == ()
     )
     assert (
         solar_surplus_window_transitions(
-            current, previous, _NOW, level=SolarSurplusLevel.LOW_SURPLUS
+            current, previous, _NOW, previous_now=_NOW, level=SolarSurplusLevel.LOW_SURPLUS
+        )
+        == ()
+    )
+
+
+def test_solar_window_value_exactly_at_the_criterion_is_inside() -> None:
+    (transition,) = solar_surplus_window_transitions(
+        _solar_at(0, value=0.4), _solar_at(0, value=0.5), _NOW, previous_now=_NOW, value_kwh=0.5
+    )
+    assert transition.kind is SolarSurplusTransitionKind.WINDOW_STARTED
+
+
+@pytest.mark.parametrize(
+    ("value", "level"),
+    [
+        pytest.param(None, "no_surplus", id="low_level_unknown_value"),
+        pytest.param(0.1, "no_data", id="unknown_level_low_value"),
+    ],
+)
+def test_solar_window_combined_criterion_with_an_unknown_never_fires(
+    value: float | None, level: str
+) -> None:
+    met = _solar_at(0, value=0.6, level="high_surplus")
+    partial = _solar_at(0, value=value, level=level)
+    assert (
+        solar_surplus_window_transitions(
+            met,
+            partial,
+            _NOW,
+            previous_now=_NOW,
+            level=SolarSurplusLevel.LOW_SURPLUS,
+            value_kwh=0.5,
         )
         == ()
     )
@@ -1122,14 +1378,22 @@ def test_solar_window_unknown_level_never_fires() -> None:
 def test_solar_window_unknown_value_never_fires() -> None:
     previous = _solar_at(0, value=None)
     current = _solar_at(0, value=0.6)
-    assert solar_surplus_window_transitions(previous, current, _NOW, value_kwh=0.5) == ()
-    assert solar_surplus_window_transitions(current, previous, _NOW, value_kwh=0.5) == ()
+    assert (
+        solar_surplus_window_transitions(previous, current, _NOW, previous_now=_NOW, value_kwh=0.5)
+        == ()
+    )
+    assert (
+        solar_surplus_window_transitions(current, previous, _NOW, previous_now=_NOW, value_kwh=0.5)
+        == ()
+    )
 
 
 def test_solar_window_value_criterion_ignores_unknown_level() -> None:
     previous = _solar_at(0, value=0.4, level="no_data")
     current = _solar_at(0, value=0.6, level="no_data")
-    transitions = solar_surplus_window_transitions(previous, current, _NOW, value_kwh=0.5)
+    transitions = solar_surplus_window_transitions(
+        previous, current, _NOW, previous_now=_NOW, value_kwh=0.5
+    )
     assert len(transitions) == 1
     assert transitions[0].kind is SolarSurplusTransitionKind.WINDOW_STARTED
 
@@ -1146,6 +1410,7 @@ def test_solar_level_rose_across_spring_forward_dst() -> None:
         previous,
         current,
         now,
+        previous_now=now,
         level=SolarSurplusLevel.LOW_SURPLUS,
         direction="rose",
     )
@@ -1160,7 +1425,7 @@ def test_epex_threshold_crossing_across_fall_back_dst() -> None:
     current = _epex_payload((0.10, 0.05, 0.10, 0.10), start)
     now = datetime(2026, 10, 25, 2, 45, tzinfo=_BRUSSELS, fold=1)
     transitions = epex_threshold_transitions(
-        previous, current, now, threshold_eur_per_kwh=0.08, direction="below"
+        previous, current, now, previous_now=now, threshold_eur_per_kwh=0.08, direction="below"
     )
     assert len(transitions) == 1
     assert transitions[0].kind is EpexTransitionKind.PRICE_CROSSED_BELOW
@@ -1203,21 +1468,27 @@ def test_epex_threshold_crossing_across_fall_back_dst() -> None:
             id="solar_surplus_value_at_least",
         ),
         pytest.param(
-            lambda now: happy_hour_transitions(None, HappyHourEvent(), now), id="happy_hour"
+            lambda now: happy_hour_transitions(None, HappyHourEvent(), now, previous_now=now),
+            id="happy_hour",
         ),
         pytest.param(
             lambda now: epex_threshold_transitions(
-                None, _epex_payload((0.10,)), now, threshold_eur_per_kwh=0.08, direction="below"
+                None,
+                _epex_payload((0.10,)),
+                now,
+                previous_now=now,
+                threshold_eur_per_kwh=0.08,
+                direction="below",
             ),
             id="epex_threshold_transitions",
         ),
         pytest.param(
-            lambda now: epex_slot_transitions(None, _epex_payload((0.10,)), now),
+            lambda now: epex_slot_transitions(None, _epex_payload((0.10,)), now, previous_now=now),
             id="epex_slot_transitions",
         ),
         pytest.param(
             lambda now: epex_block_transitions(
-                None, _epex_payload((0.10, 0.05)), now, block_slots=2
+                None, _epex_payload((0.10, 0.05)), now, previous_now=now, block_slots=2
             ),
             id="epex_block_transitions",
         ),
@@ -1226,6 +1497,7 @@ def test_epex_threshold_crossing_across_fall_back_dst() -> None:
                 None,
                 _solar_at(0, level="low_surplus"),
                 now,
+                previous_now=now,
                 level=SolarSurplusLevel.LOW_SURPLUS,
                 direction="rose",
             ),
@@ -1233,13 +1505,22 @@ def test_epex_threshold_crossing_across_fall_back_dst() -> None:
         ),
         pytest.param(
             lambda now: solar_surplus_value_transitions(
-                None, _solar_at(0, value=1.0), now, value_kwh=0.5, direction="above"
+                None,
+                _solar_at(0, value=1.0),
+                now,
+                previous_now=now,
+                value_kwh=0.5,
+                direction="above",
             ),
             id="solar_surplus_value_transitions",
         ),
         pytest.param(
             lambda now: solar_surplus_window_transitions(
-                None, _solar_at(0, level="low_surplus"), now, level=SolarSurplusLevel.LOW_SURPLUS
+                None,
+                _solar_at(0, level="low_surplus"),
+                now,
+                previous_now=now,
+                level=SolarSurplusLevel.LOW_SURPLUS,
             ),
             id="solar_surplus_window_transitions",
         ),
@@ -1260,13 +1541,18 @@ def test_evaluation_rejects_naive_datetime(invoke: Callable[[datetime], object])
         ),
         pytest.param(
             lambda: solar_surplus_value_transitions(
-                None, _solar_at(0, value=1.0), _NOW, value_kwh=0.0, direction="above"
+                None,
+                _solar_at(0, value=1.0),
+                _NOW,
+                previous_now=_NOW,
+                value_kwh=0.0,
+                direction="above",
             ),
             id="solar_value_zero",
         ),
         pytest.param(
             lambda: solar_surplus_window_transitions(
-                None, _solar_at(0, value=1.0), _NOW, value_kwh=0.0
+                None, _solar_at(0, value=1.0), _NOW, previous_now=_NOW, value_kwh=0.0
             ),
             id="solar_window_value_zero",
         ),
@@ -1296,7 +1582,12 @@ def test_epex_negative_slot_prices_compare_against_positive_thresholds() -> None
         ),
         pytest.param(
             lambda: epex_threshold_transitions(
-                None, _epex_payload((0.10,)), _NOW, threshold_eur_per_kwh=0.0, direction="below"
+                None,
+                _epex_payload((0.10,)),
+                _NOW,
+                previous_now=_NOW,
+                threshold_eur_per_kwh=0.0,
+                direction="below",
             ),
             id="epex_threshold_zero",
         ),
@@ -1335,7 +1626,11 @@ def test_non_positive_block_slots_raise(block_slots: int) -> None:
         epex_block(_epex_payload((0.05, 0.05)), block_slots=block_slots)
     with pytest.raises(EngieBeInvalidArgumentsError, match="block_slots must be at least 1"):
         epex_block_transitions(
-            _epex_payload((0.05, 0.05)), _epex_payload((0.05, 0.05)), _NOW, block_slots=block_slots
+            _epex_payload((0.05, 0.05)),
+            _epex_payload((0.05, 0.05)),
+            _NOW,
+            previous_now=_NOW,
+            block_slots=block_slots,
         )
 
 
@@ -1347,6 +1642,7 @@ def test_non_positive_block_slots_raise(block_slots: int) -> None:
                 None,
                 _epex_payload((0.10,)),
                 _NOW,
+                previous_now=_NOW,
                 threshold_eur_per_kwh=0.08,
                 direction="sideways",  # type: ignore[arg-type]
             ),
@@ -1366,6 +1662,7 @@ def test_non_positive_block_slots_raise(block_slots: int) -> None:
                 None,
                 _solar_at(0, level="low_surplus"),
                 _NOW,
+                previous_now=_NOW,
                 level=SolarSurplusLevel.LOW_SURPLUS,
                 direction="sideways",  # type: ignore[arg-type]
             ),
@@ -1376,6 +1673,7 @@ def test_non_positive_block_slots_raise(block_slots: int) -> None:
                 None,
                 _solar_at(0, value=1.0),
                 _NOW,
+                previous_now=_NOW,
                 value_kwh=0.5,
                 direction="sideways",  # type: ignore[arg-type]
             ),
@@ -1390,7 +1688,9 @@ def test_invalid_direction_raises(invoke: Callable[[], object]) -> None:
 
 def test_solar_window_without_criterion_raises() -> None:
     with pytest.raises(EngieBeInvalidArgumentsError, match="criterion is required"):
-        solar_surplus_window_transitions(None, _solar_at(0, level="low_surplus"), _NOW)
+        solar_surplus_window_transitions(
+            None, _solar_at(0, level="low_surplus"), _NOW, previous_now=_NOW
+        )
 
 
 @pytest.mark.parametrize(
@@ -1407,6 +1707,7 @@ def test_solar_window_without_criterion_raises() -> None:
                 None,
                 _solar_at(0, level="low_surplus"),
                 _NOW,
+                previous_now=_NOW,
                 level=SolarSurplusLevel.NO_DATA,
                 direction="rose",
             ),
@@ -1414,7 +1715,11 @@ def test_solar_window_without_criterion_raises() -> None:
         ),
         pytest.param(
             lambda: solar_surplus_window_transitions(
-                None, _solar_at(0, level="low_surplus"), _NOW, level=SolarSurplusLevel.NO_DATA
+                None,
+                _solar_at(0, level="low_surplus"),
+                _NOW,
+                previous_now=_NOW,
+                level=SolarSurplusLevel.NO_DATA,
             ),
             id="window_transitions",
         ),
@@ -1428,7 +1733,9 @@ def test_no_data_criterion_level_raises(invoke: Callable[[], object]) -> None:
 def test_solar_window_naive_now_without_criterion_raises_awareness_error() -> None:
     naive = datetime(2026, 5, 4, 12, 0)  # noqa: DTZ001
     with pytest.raises(EngieBeInvalidArgumentsError, match="timezone-aware datetimes required"):
-        solar_surplus_window_transitions(None, _solar_at(0, level="low_surplus"), naive)
+        solar_surplus_window_transitions(
+            None, _solar_at(0, level="low_surplus"), naive, previous_now=naive
+        )
 
 
 def test_kind_values_match_the_future_home_assistant_keys() -> None:
