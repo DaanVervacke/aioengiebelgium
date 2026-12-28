@@ -174,3 +174,13 @@ async def test_request_without_expected_body_still_raises_on_error_status(
         async with aiohttp.ClientSession() as session:
             with pytest.raises(error):
                 await _transport.request_json(session, method="DELETE", url=_URL, expect_body=False)
+
+
+@pytest.mark.parametrize("status", [302, 304])
+async def test_request_bytes_rejects_a_non_success_status(status: int) -> None:
+    """A redirect page is never returned as a document or an export."""
+    with aioresponses() as m:
+        m.get(_URL, status=status, body=b"<html>login</html>")
+        async with aiohttp.ClientSession() as session:
+            with pytest.raises(EngieBeInvalidResponseError, match=str(status)):
+                await _transport.request_bytes(session, method="GET", url=_URL)

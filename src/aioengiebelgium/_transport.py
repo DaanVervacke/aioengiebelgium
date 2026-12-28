@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 import socket
 import time
 from collections.abc import AsyncIterator
@@ -24,6 +25,8 @@ from .exceptions import (
 _LOGGER = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT = 30.0
+
+_CUSTOMER_NUMBER_RE = re.compile(r"\d{6,}")
 
 
 @dataclass(slots=True)
@@ -70,7 +73,7 @@ async def request(
                     "%s %s%s -> %s in %.3fs",
                     method,
                     split.netloc,
-                    split.path,
+                    _CUSTOMER_NUMBER_RE.sub("***", split.path),
                     response.status,
                     time.monotonic() - started,
                 )
@@ -85,6 +88,13 @@ async def request(
     except (aiohttp.ClientError, socket.gaierror) as exc:
         msg = f"Error communicating with ENGIE API ({exc.__class__.__name__})"
         raise EngieBeCommunicationError(msg) from exc
+
+
+def _require_success(response: aiohttp.ClientResponse) -> None:
+    """Raise for a status outside 2xx, such as a redirect that is not followed."""
+    if not HTTPStatus.OK <= response.status < HTTPStatus.MULTIPLE_CHOICES:
+        msg = f"Unexpected status {response.status}"
+        raise EngieBeInvalidResponseError(msg)
 
 
 async def json_object(response: aiohttp.ClientResponse) -> dict[str, Any]:
@@ -122,9 +132,7 @@ async def request_json(
         timeout=timeout,
     ) as response:
         if not expect_body:
-            if not HTTPStatus.OK <= response.status < HTTPStatus.MULTIPLE_CHOICES:
-                msg = f"Unexpected status {response.status} for a request without a body"
-                raise EngieBeInvalidResponseError(msg)
+            _require_success(response)
             return {}
         return await json_object(response)
 
@@ -147,4 +155,5 @@ async def request_bytes(
         params=params,
         timeout=timeout,
     ) as response:
+        _require_success(response)
         return await response.read()

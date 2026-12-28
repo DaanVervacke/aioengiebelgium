@@ -1,6 +1,7 @@
 """Redaction guard: debug logging never leaks secrets."""
 
 import logging
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -109,3 +110,20 @@ async def test_debug_logs_never_contain_secrets(
     for message in messages:
         for secret in secrets:
             assert secret not in message, f"secret leaked into log output: {message!r}"
+
+
+async def test_debug_logs_mask_customer_numbers(caplog: pytest.LogCaptureFixture) -> None:
+    """Request logs keep the path shape and hide the customer, agreement and EAN numbers."""
+    caplog.set_level(logging.DEBUG, logger="aioengiebelgium")
+    ean = "541448860000000001_ID1"
+    with aioresponses() as m:
+        m.get(re.compile(".*"), payload={}, repeat=True)
+        client = EngieBeClient(access_token="access")
+        await client.async_get_account_balance("002200000001")
+        await client.async_get_reward_balance("1500000001")
+        await client.async_get_service_point(ean)
+        await client.close()
+
+    assert "/business-agreements/***/" in caplog.text
+    for number in ("002200000001", "1500000001", "541448860000000001"):
+        assert number not in caplog.text

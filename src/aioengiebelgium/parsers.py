@@ -1866,7 +1866,7 @@ def parse_charging_session_details(data: dict[str, Any]) -> ChargingSessionDetai
     if isinstance(raw_session, dict):
         session = _parse_charging_session(raw_session)
     if raw_session is not None and session is None:
-        _LOGGER.debug("skipped malformed charging session: %r", raw_session)
+        _LOGGER.debug("skipped a malformed charging session")
         skipped += 1
     return ChargingSessionDetails(
         session=session,
