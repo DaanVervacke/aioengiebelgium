@@ -1982,6 +1982,43 @@ async def test_callback_can_call_the_client_while_it_closes() -> None:
     assert saved == [_TOKEN_RESPONSE["access_token"]]
 
 
+async def test_callback_cannot_refresh_while_a_close_aborts_a_login() -> None:
+    """A rejected callback request does not start a new refresh once a close has begun."""
+    started = asyncio.Event()
+    release = asyncio.Event()
+    release_abort = asyncio.Event()
+    errors: list[Exception] = []
+
+    class SlowFlow:
+        async def async_abort(self) -> None:
+            await release_abort.wait()
+
+    async def callback(_access: str, _refresh: str) -> None:
+        started.set()
+        await release.wait()
+        try:
+            await client.async_get_prices("1")
+        except EngieBeClientClosedError as err:
+            errors.append(err)
+        release_abort.set()
+
+    with aioresponses() as m:
+        m.post(_q(_TOKEN_URL), payload=_TOKEN_RESPONSE, repeat=True)
+        m.get(re.compile(".*"), status=401, repeat=True)
+        client = EngieBeClient(refresh_token="old-refresh", on_token_refresh=callback)
+        slow_flow: Any = SlowFlow()
+        client._flows.add(slow_flow)
+        refresh = asyncio.ensure_future(client.async_refresh_token())
+        await started.wait()
+        closing = asyncio.ensure_future(client.close())
+        await asyncio.sleep(0)
+        release.set()
+        await asyncio.wait_for(asyncio.gather(refresh, closing), timeout=5)
+        assert len(_recorded(m, "POST", "/oauth/token")) == 1
+
+    assert len(errors) == 1
+
+
 async def test_callback_cannot_call_the_client_after_closing_it() -> None:
     """A callback that closed the client itself gets the closed error on its next call."""
     errors: list[Exception] = []
