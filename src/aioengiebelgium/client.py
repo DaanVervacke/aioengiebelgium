@@ -172,6 +172,7 @@ class EngieBeClient:
             on_rotation=on_token_refresh,
         )
         self._closed = False
+        self._session_released = False
         self._closings: set[asyncio.Task[None]] = set()
         self._flows: set[AuthFlow] = set()
 
@@ -214,6 +215,7 @@ class EngieBeClient:
                 await self._flows.pop().async_abort()
             await self._tokens.aclose()
         finally:
+            self._session_released = True
             if self._api is not None:
                 await self._api.close_if_owned()
 
@@ -687,8 +689,13 @@ class EngieBeClient:
         if self._closed:
             raise EngieBeClientClosedError(_CLOSED_MESSAGE)
 
+    def _raise_if_request_refused(self) -> None:
+        """Raise once closed, except for a running token callback until the session is released."""
+        if self._session_released or not self._tokens.inside_delivery():
+            self._raise_if_closed()
+
     def _ensure_session(self) -> aiohttp.ClientSession:
-        self._raise_if_closed()
+        self._raise_if_request_refused()
         if self._api is None:
             self._api = _transport.OwnedSession(aiohttp.ClientSession(), owned=True)
         return self._api.session
@@ -753,7 +760,7 @@ class EngieBeClient:
         perform: Callable[[dict[str, str]], Awaitable[ResultT]],
     ) -> ResultT:
         """Make an authenticated request, refreshing proactively then on 401."""
-        self._raise_if_closed()
+        self._raise_if_request_refused()
         if not wire.optional_auth:
             await self._tokens.ensure_fresh()
         await self._tokens.wait_delivered()
