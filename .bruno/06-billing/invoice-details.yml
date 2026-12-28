@@ -74,5 +74,6 @@ docs: |-
   Parsed by parsers.py: invoiceNumber, invoiceType, invoiceCircle period
   dates, priceTable, partialInvoicesDeducted and invoiceShock. The bank
   accounts and payment fields are not parsed. An unknown invoice answers
-  404, which the client raises as EngieBeInvoiceNotFoundError. Values are
+  404, which the client raises as EngieBeInvoiceNotFoundError. Some older
+  prepayments answer 500. Values are
   asserted by type only.

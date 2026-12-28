@@ -54,7 +54,8 @@ An endpoint change is complete only when all of the following are present:
    complete wire contract.
 2. A typed `EngieBeClient` getter.
 3. A captured real payload under `tests/fixtures/`. Do not guess fixture
-   shapes.
+   shapes. Replace personal data with placeholders. An endpoint that returns a
+   file or changes something at ENGIE needs no captured payload.
 4. A Bruno mirror whose request and docs satisfy `scripts.check_bruno_drift`.
 5. A conventional commit subject, which git-cliff renders into `CHANGELOG.md`.
 

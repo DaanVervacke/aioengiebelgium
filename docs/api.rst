@@ -76,7 +76,7 @@ returns ``None``. Gas ``consumption_total`` is in kWh, while gas meter
 readings (``InvoiceMeterRegister.current_index``) are in cubic metres.
 
 ``async_get_invoice_details`` takes the same arguments and also works for
-prepayments. It returns the price table in euro incl. VAT. ``energy`` holds
+prepayments, but ENGIE answers HTTP 500 for some older ones. It returns the price table in euro incl. VAT. ``energy`` holds
 the cost of each division, and ``total`` is the sum of those amounts and
 ``products_and_services``. Every ``amount`` already includes its
 ``discount``. ``amount_due`` is ``total`` minus ``prepayment``:
@@ -246,7 +246,7 @@ the response is incomplete.
 .. autoclass:: aioengiebelgium.EanPrices
    :members:
 
-   ``active_price_at`` returns ``None`` when the direction has no switching
+   ``active_tou_price`` returns ``None`` when the direction has no switching
    schedule or no schedule slot covers ``now``. When no price period covers
    ``now``, or no price slot matches the current schedule slot, or the
    matching slot carries no price on the wire, the current price fields are
@@ -568,7 +568,9 @@ runs of payload slots:
 each slot's end equals the next slot's start and runs break at data gaps.
 Ties between equally cheap or dear blocks resolve to the earliest block.
 Unknown data (a missing covering slot, price, forecast value or level)
-never fires, and ``no_data`` is not a valid criterion level. The ``kind``
+never fires, and ``no_data`` is not a valid criterion level. The exception is
+``supplier_price_transitions``: a change of time-of-use slot fires even when
+the price of a slot is unknown. The ``kind``
 values of the transition records are the snake_case keys the future Home
 Assistant triggers will register.
 

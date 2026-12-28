@@ -98,7 +98,8 @@ docs: |-
   (168 hourly rows per response). startDate is inclusive, endDate
   exclusive.
 
-  includeSimulation=true matches the client's request. Without it ENGIE
+  includeSimulation=true matches the client with include_simulation=True.
+  The client sends false by default. Without it ENGIE
   scopes the response to the currently active contract, so a backfill
   across an earlier contract on the same BAN comes back empty. Any
   projected future rows it adds carry partialData true, and parsers.py

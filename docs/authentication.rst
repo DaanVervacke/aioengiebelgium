@@ -124,7 +124,9 @@ Session ownership
 
 An injected ``session`` is caller-owned. The client closes only a session
 it created itself, so a caller that injects a session keeps responsibility
-for closing it.
+for closing it. A login does not use that session, because it needs its own
+cookies. It opens one for each login, or uses the ``auth_session`` you pass to
+``async_start_authentication``, which you close yourself.
 
 Close the client with ``await client.close()`` or use it as
 ``async with``. A close aborts any login flow the client started that has not
