@@ -165,7 +165,7 @@ class EngieBeClient:
         self._request_timeout = request_timeout
         self._tokens = TokenLifecycle(
             client_id=client_id,
-            session_provider=self._ensure_session,
+            session_provider=self._refresh_session,
             timeout=request_timeout,
             access_token=access_token,
             refresh_token=refresh_token,
@@ -713,6 +713,11 @@ class EngieBeClient:
         if self._api is None:
             self._api = _transport.OwnedSession(aiohttp.ClientSession(), owned=True)
         return self._api.session
+
+    def _refresh_session(self) -> aiohttp.ClientSession:
+        """The session for a token refresh, which a close always refuses."""
+        self._raise_if_closed()
+        return self._ensure_session()
 
     def _build_headers(
         self,

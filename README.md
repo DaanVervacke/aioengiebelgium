@@ -172,7 +172,8 @@ it. A close aborts any login the client started that has not finished. A code
 submission already running on your own `auth_session` still finishes, but its tokens
 are discarded. The close waits for a refresh or an `on_token_refresh` delivery in
 flight and delivers a rotation recorded just before the close. The callback can still
-make requests until it returns. Cancelling `close()` does not stop the
+make requests until it returns, unless it closed the client itself. Cancelling
+`close()` does not stop the
 shutdown. Token work started after the close raises `EngieBeClientClosedError`.
 
 ### Token state
