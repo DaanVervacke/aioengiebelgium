@@ -35,4 +35,4 @@ settings:
 docs: |-
   Auth step 10. Outcome B only. Skip it if step 9 logged outcome A.
 
-  Mirrors the code phase in _auth.py (script step 10).
+  The client has no counterpart: it raises EngieBeAuthFlowError on outcome B.

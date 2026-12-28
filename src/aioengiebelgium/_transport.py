@@ -4,7 +4,7 @@ import asyncio
 import logging
 import socket
 import time
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from http import HTTPStatus
@@ -127,31 +127,6 @@ async def request_json(
                 raise EngieBeInvalidResponseError(msg)
             return {}
         return await json_object(response)
-
-
-async def request_text(
-    session: aiohttp.ClientSession,
-    *,
-    method: str,
-    url: str,
-    headers: dict[str, str] | None = None,
-    data: dict[str, str] | None = None,
-    params: dict[str, str] | None = None,
-    timeout: float = DEFAULT_TIMEOUT,  # noqa: ASYNC109
-) -> tuple[str, Mapping[str, str]]:
-    """Make a request and return (text, response_headers): redirects are not followed."""
-    async with request(
-        session,
-        method=method,
-        url=url,
-        headers=headers,
-        data=data,
-        params=params,
-        allow_redirects=False,
-        raise_on_error=True,
-        timeout=timeout,
-    ) as response:
-        return await response.text(), response.headers
 
 
 async def request_bytes(

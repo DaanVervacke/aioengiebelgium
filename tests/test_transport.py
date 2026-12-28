@@ -121,20 +121,6 @@ async def test_timeout_param_defaults_to_30s_and_is_overridable(
     assert captured == [30.0, 5.0]
 
 
-async def test_request_text_location_lookup_is_case_insensitive() -> None:
-    """A server sending lowercase ``location`` still satisfies a ``Location`` lookup."""
-    with aioresponses() as m:
-        m.get(
-            _URL,
-            body="hello",
-            headers={"location": "https://example.invalid/next"},
-        )
-        async with aiohttp.ClientSession() as session:
-            text, headers = await _transport.request_text(session, method="GET", url=_URL)
-    assert text == "hello"
-    assert headers.get("Location") == "https://example.invalid/next"
-
-
 async def test_unmatched_request_raises() -> None:
     """No registered mock means the request raises, and nothing reaches the network."""
     with aioresponses():

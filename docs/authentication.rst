@@ -21,7 +21,8 @@ once you receive the code.
            await flow.async_submit_mfa("123456")
 
 ``MfaMethod`` selects the second-factor channel. The known values are
-``SMS`` and ``EMAIL``.
+``SMS`` and ``EMAIL``. ENGIE also sends an SMS code during an email login,
+because the login page starts on SMS. Submit the code from the email.
 
 A failed code raises
 :class:`~aioengiebelgium.EngieBeMfaError`. The flow stays open after that
@@ -131,9 +132,11 @@ it created itself, so a caller that injects a session keeps responsibility
 for closing it.
 
 Close the client with ``await client.close()`` or use it as
-``async with``. A close aborts any login flow the client started that has not
-finished, waits for token work in flight or queued,
-then refuses new token work. A callback in progress can still make requests
-until it returns, unless it closed the client itself. Cancelling ``close()`` does not stop the
+``async with``. A close aborts any login the client started that has not
+finished. A code submission already running on your own ``auth_session``
+still finishes, but its tokens are discarded. The close waits for token work
+in flight or queued, then refuses new token work. A callback in progress can
+still make requests until it returns, unless it closed the client itself.
+Cancelling ``close()`` does not stop the
 shutdown. A closed client raises
 :class:`~aioengiebelgium.EngieBeClientClosedError`.

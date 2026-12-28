@@ -48,7 +48,7 @@ settings:
 docs: |-
   Auth step 12. Outcome B only. Yields the authorization code.
 
-  Mirrors the code phase in _auth.py (script step 12). Uses loginState, not
+  The client has no counterpart, see step 10. Uses loginState, not
   passKeyState. The code arrives in the body on some accounts and only in
   the Location header on others, so both are checked.
 

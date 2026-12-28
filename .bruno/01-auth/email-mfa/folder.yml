@@ -12,4 +12,6 @@ docs: |-
 
   Run 01-06 from the parent folder, then ALT-1 to ALT-4 here, then set
   MFA_CODE from the email and run ALT-5, then rejoin the parent at step 9.
-  Step 07 is never run on this path, so no SMS is sent.
+  Skip step 07 on this path. The client does load that page first, for the
+  hidden inputs ALT-1 posts, so an email login through the client also
+  sends an SMS.
