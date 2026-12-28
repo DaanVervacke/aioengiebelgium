@@ -1777,13 +1777,16 @@ class InvoiceComposition:
     tax: InvoiceCompositionComponent | None = None
 
     def per_kwh(self, consumption: InvoiceConsumptionDetails) -> InvoiceCompositionPerKwh | None:
-        """Divide each component by this division's offtake kWh, or None when that is 0 or less."""
+        """Divide each component by the division's kWh, or None without a usable total."""
         other_ids = consumption.invoice_ids - {self.invoice_id}
         if other_ids:
             msg = f"consumption belongs to invoice {min(other_ids)}, not {self.invoice_id}"
             raise EngieBeInvalidArgumentsError(msg)
+        incomplete = consumption.skipped_entries > 0 or any(
+            i.consumption_total is None for i in consumption.items if i.division == self.division
+        )
         kwh = consumption.division_total(self.division)
-        if kwh is None or kwh <= 0:
+        if incomplete or kwh is None or kwh <= 0:
             return None
         energy, green, grid, tax = (
             None if c is None else c.per_kwh(kwh)

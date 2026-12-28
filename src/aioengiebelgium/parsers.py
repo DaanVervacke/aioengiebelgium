@@ -1,6 +1,7 @@
 """Parsers that turn the raw ENGIE API payloads into the data models."""
 
 import logging
+import math
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
@@ -158,18 +159,28 @@ _LOGGER = logging.getLogger(__name__)
 
 
 def _as_float_or_none(value: Any) -> float | None:
-    """Coerce to a float. Malformed and non-numeric input becomes None."""
-    try:
-        return float(value)
-    except ValueError, TypeError:
+    """Coerce to a finite float. Bools and malformed or non-numeric input become None."""
+    if isinstance(value, bool):
         return None
+    try:
+        number = float(value)
+    except ValueError, TypeError, OverflowError:
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _as_json_number(value: Any) -> float | None:
+    """Return a finite JSON number as a float. Numeric strings become None."""
+    return _as_float_or_none(value) if isinstance(value, int | float) else None
 
 
 def _as_int_or_none(value: Any) -> int | None:
-    """Coerce to an int. Malformed and non-numeric input becomes None."""
+    """Coerce to an int. Bools and malformed or non-numeric input become None."""
+    if isinstance(value, bool):
+        return None
     try:
         return int(value)
-    except ValueError, TypeError:
+    except ValueError, TypeError, OverflowError:
         return None
 
 
@@ -616,13 +627,10 @@ def parse_account_balance(data: dict[str, Any]) -> AccountBalance:
 
 def _parse_epex_entry(entry: dict[str, Any]) -> tuple[datetime, float] | None:
     period = _as_aware_datetime(entry.get("period"))
-    value_raw = entry.get("value")
-    if period is None or value_raw is None:
+    value = _as_float_or_none(entry.get("value"))
+    if period is None or value is None:
         return None
-    try:
-        return (period, float(value_raw))
-    except ValueError, TypeError:
-        return None
+    return (period, value)
 
 
 def parse_epex_prices(data: dict[str, Any], *, granularity_minutes: int = 60) -> EpexPayload:
@@ -820,23 +828,24 @@ def parse_happy_hour_month_report(data: dict[str, Any]) -> HappyHourMonthReport:
     month_energy = None
     month_costs = None
     costs_total = None
-    month_raw = data.get("month")
-    if isinstance(month_raw, dict):
-        hh = month_raw.get("happyHour")
-        if isinstance(hh, dict):
-            current = _parse_happy_hour_data(hh)
-        simulated_energy = _parse_simulated_energy(month_raw.get("simulatedEnergy"))
-        simulated_cost = _parse_simulated_cost(month_raw.get("simulatedCost"))
-        energy_raw = month_raw.get("energy")
-        cost_raw = month_raw.get("cost")
-        gas = _parse_month_gas(energy_raw, cost_raw)
-        month_energy = _parse_month_electricity_energy(energy_raw)
-        month_costs = _parse_month_electricity_costs(cost_raw)
-        costs_total = _usage_cost_value(cost_raw, "total")
+    with _tally_nested_skips() as nested:
+        month_raw = data.get("month")
+        if isinstance(month_raw, dict):
+            hh = month_raw.get("happyHour")
+            if isinstance(hh, dict):
+                current = _parse_happy_hour_data(hh)
+            simulated_energy = _parse_simulated_energy(month_raw.get("simulatedEnergy"))
+            simulated_cost = _parse_simulated_cost(month_raw.get("simulatedCost"))
+            energy_raw = month_raw.get("energy")
+            cost_raw = month_raw.get("cost")
+            gas = _parse_month_gas(energy_raw, cost_raw)
+            month_energy = _parse_month_electricity_energy(energy_raw)
+            month_costs = _parse_month_electricity_costs(cost_raw)
+            costs_total = _usage_cost_value(cost_raw, "total")
 
-    history, skipped = _parse_items_counted(
-        data.get("history"), _parse_month_report_history_entry, "month report history"
-    )
+        history, skipped = _parse_items_counted(
+            data.get("history"), _parse_month_report_history_entry, "month report history"
+        )
     year_month = _as_year_month(data.get("yearMonth"))
     partial_historical_data = data.get("partialHistoricalData")
     partial_year_month_data = data.get("partialYearMonthData")
@@ -852,7 +861,7 @@ def parse_happy_hour_month_report(data: dict[str, Any]) -> HappyHourMonthReport:
         ),
         simulated_energy=simulated_energy,
         simulated_cost=simulated_cost,
-        skipped_entries=skipped,
+        skipped_entries=skipped + nested.count,
         gas=gas,
         energy=month_energy,
         costs=month_costs,
@@ -876,14 +885,9 @@ def _parse_solar_surplus_slot(slot: dict[str, Any]) -> SolarSurplusSlot | None:
     start_time = _as_aware_datetime(slot.get("startTime"))
     if start_time is None:
         return None
-    value_raw = slot.get("value")
-    try:
-        value = float(value_raw) if value_raw is not None else None
-    except ValueError, TypeError:
-        value = None
     return SolarSurplusSlot(
         start_time=start_time,
-        value=value,
+        value=_as_float_or_none(slot.get("value")),
         level=_normalize_vocab(slot.get("level")),
     )
 
@@ -1375,13 +1379,13 @@ def parse_service_points(data: dict[str, Any]) -> MeteringServicePointsResponse:
 
 
 def _parse_meter_register_read(raw: dict[str, Any]) -> MeterRegisterRead | None:
-    index_read = raw.get("indexRead")
-    if isinstance(index_read, bool) or not isinstance(index_read, int | float):
+    index_read = _as_json_number(raw.get("indexRead"))
+    if index_read is None:
         return None
     return MeterRegisterRead(
         meter_number=_as_str_or_none(raw.get("meterNumber")),
         register_number=_as_str_or_none(raw.get("registerNumber")),
-        index_read=float(index_read),
+        index_read=index_read,
         unit=_as_str_or_none(raw.get("unit")),
         register_type=_as_str_or_none(raw.get("registerType")),
         direction=_as_str_or_none(raw.get("direction")),
@@ -1851,10 +1855,10 @@ def _parse_charging_session(raw: dict[str, Any]) -> ChargingSession | None:
 
 def _parse_charging_session_consumption(raw: dict[str, Any]) -> ChargingSessionConsumption | None:
     start = _as_aware_datetime(raw.get("start"))
-    kwh = raw.get("kwh")
-    if start is None or isinstance(kwh, bool) or not isinstance(kwh, int | float):
+    kwh = _as_json_number(raw.get("kwh"))
+    if start is None or kwh is None:
         return None
-    return ChargingSessionConsumption(start=start, kwh=float(kwh))
+    return ChargingSessionConsumption(start=start, kwh=kwh)
 
 
 def parse_charging_session_details(data: dict[str, Any]) -> ChargingSessionDetails:
