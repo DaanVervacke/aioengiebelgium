@@ -426,7 +426,7 @@ def happy_hour_transitions(
     if (
         previous_window is not None
         and current_window is not None
-        and current_window.start < previous_window.end
+        and current_window.start <= previous_window.end
     ):
         return ()
     transitions: list[HappyHourTransition] = []

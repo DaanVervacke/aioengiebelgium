@@ -422,6 +422,30 @@ def test_epex_jump_to_a_later_block_ends_one_and_starts_the_other() -> None:
     assert started.block == epex_block(second, block_slots=1)
 
 
+def test_back_to_back_happy_hours_count_as_one() -> None:
+    first = _window(_START)
+    second = _window(first.end)
+    event = HappyHourEvent(windows=(first, second))
+    before_end = first.end - timedelta(minutes=5)
+    assert happy_hour_transitions(event, event, first.end, previous_now=before_end) == ()
+
+
+def test_touching_epex_blocks_fire_both_edges() -> None:
+    first = _epex_payload((0.05, 0.20))
+    second = _epex_payload((0.20, 0.05))
+    boundary = _START + timedelta(hours=1)
+    kinds = [
+        transition.kind
+        for transition in epex_block_transitions(
+            first, second, boundary, previous_now=_NOW, block_slots=1
+        )
+    ]
+    assert kinds == [
+        EpexTransitionKind.CHEAPEST_BLOCK_ENDED,
+        EpexTransitionKind.CHEAPEST_BLOCK_STARTED,
+    ]
+
+
 def test_check_times_are_ordered_across_the_repeated_hour() -> None:
     """The second 02:10 of the night the clocks go back is later than the first 02:50."""
     tz = ZoneInfo("Europe/Brussels")
