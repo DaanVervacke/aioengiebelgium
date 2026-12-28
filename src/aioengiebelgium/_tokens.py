@@ -25,8 +25,8 @@ _LOGGER = logging.getLogger(__name__)
 
 _EXPIRY_SKEW = timedelta(seconds=30)
 
-_CURRENT_DELIVERY: ContextVar[asyncio.Task[None] | None] = ContextVar(
-    "aioengiebelgium_current_delivery", default=None
+_ENCLOSING_DELIVERIES: ContextVar[frozenset[asyncio.Task[None]]] = ContextVar(
+    "aioengiebelgium_enclosing_deliveries", default=frozenset()
 )
 
 
@@ -38,13 +38,11 @@ def _cancel_aimed_at_current_task() -> bool:
 
 def _runs_inside(delivery: asyncio.Task[None]) -> bool:
     """Whether the running code is the delivery task or a task its callback started."""
-    return _CURRENT_DELIVERY.get() is delivery
+    return delivery in _ENCLOSING_DELIVERIES.get()
 
 
 async def _wait_for_delivery(delivery: asyncio.Task[None]) -> None:
     """Wait for a delivery task, shielding the caller from a cancel aimed at the delivery."""
-    if _runs_inside(delivery):
-        return
     try:
         await asyncio.shield(delivery)
     except asyncio.CancelledError:
@@ -122,9 +120,6 @@ class TokenLifecycle:
         async with self._lock:
             self._closed = True
         await self.wait_delivered()
-        delivery = self._delivery
-        if delivery is not None and not _runs_inside(delivery):
-            self._delivery = None
 
     @property
     def refresh_token(self) -> str | None:
@@ -221,7 +216,7 @@ class TokenLifecycle:
             return access_token, refresh_token
 
     def _finish_rotation(self, rotation: asyncio.Task[tuple[str, str]]) -> None:
-        """Release a finished rotation, logging a failure its cancelled caller cannot see."""
+        """Release a finished rotation and log its failure."""
         self._rotations.discard(rotation)
         if not rotation.cancelled() and (err := rotation.exception()) is not None:
             _LOGGER.debug("refresh failed (%s)", type(err).__name__)
@@ -236,7 +231,7 @@ class TokenLifecycle:
             self._pending.append((self._rotation_seq, access_token, refresh_token))
 
     def pending_delivery(self) -> asyncio.Task[None] | None:
-        """The delivery task now running, or None when nothing is pending."""
+        """The latest delivery task, or None when nothing was delivered yet."""
         return self._delivery
 
     def _start_delivery(self) -> None:
@@ -251,12 +246,18 @@ class TokenLifecycle:
     async def wait_delivered(self) -> None:
         """Wait until the consumer persisted the newest pair."""
         self._start_delivery()
-        if self._delivery is not None:
-            await _wait_for_delivery(self._delivery)
+        while (
+            (delivery := self._delivery) is not None
+            and not delivery.done()
+            and not _runs_inside(delivery)
+        ):
+            await _wait_for_delivery(delivery)
+            self._start_delivery()
 
     async def _drain_pending(self, on_rotation: Callable[[str, str], Awaitable[None]]) -> None:
         """Deliver queued pairs in rotation order, dropping superseded ones."""
-        _CURRENT_DELIVERY.set(asyncio.current_task())
+        if self._delivery is not None:
+            _ENCLOSING_DELIVERIES.set(_ENCLOSING_DELIVERIES.get() | {self._delivery})
         while self._pending:
             seq, access_token, refresh_token = self._pending.popleft()
             if seq < self._rotation_seq:

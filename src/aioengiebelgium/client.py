@@ -208,12 +208,14 @@ class EngieBeClient:
         await asyncio.shield(closing)
 
     async def _shut_down(self) -> None:
-        """Finish the login flows and token work, then close the session they use."""
-        while self._flows:
-            await self._flows.pop().async_abort()
-        await self._tokens.aclose()
-        if self._api is not None:
-            await self._api.close_if_owned()
+        """Abort the login flows, finish token work, then close the session."""
+        try:
+            while self._flows:
+                await self._flows.pop().async_abort()
+            await self._tokens.aclose()
+        finally:
+            if self._api is not None:
+                await self._api.close_if_owned()
 
     async def __aenter__(self) -> Self:
         self._raise_if_closed()
