@@ -6,6 +6,56 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Before 1.0, breaking changes ship as minor bumps.
 
+## [0.19.0] - 2026-12-28
+
+### Bug Fixes
+
+- Keep every rotated token pair when a call or a close is cancelled
+- Hold requests until the newest token pair is saved
+- Let a token callback use the client during a close and with eager tasks
+- Refuse a token refresh from a callback once a close has begun
+- Stop a login on close and report a captcha served with an error status
+- Raise library errors for unreadable pages and redirected files
+- Fire transitions when time passes over unchanged data
+- Report both edges between two windows and order checks across clock changes
+- Treat back-to-back happy hours as one
+- Return no average or price for incomplete or unusable numbers
+
+### Documentation
+
+- Document the ean filters and the drafts contract filter
+- State the 18-digit rule for the ean filters
+- Document the invoice composition and consumption details
+- Document the invoice details and the invoice not found error
+- List the invoice details and the not found error
+- Save the rotated tokens in the EPEX examples
+- State how requests and a close wait for the token callback
+- State that a token callback can make requests during a close
+- State when a token callback can no longer make requests
+- State the SMS an email login sends and the passkey outcome
+- Describe the redirect error and the masked debug logs
+- List invoice numbers among the masked log values
+- Describe previous_now and how often to check
+- Describe a jump between two windows
+- Describe overlapping and back-to-back windows
+- Describe how unusable numbers are parsed
+- Note the HTTP 500 for some older prepayments
+- Correct the login session, simulation and invoice notes
+- Leave the prepayment note to the API reference
+- Match the pull request template to the fixture rules
+
+### Features
+
+- Add an optional ean filter to async_get_prices
+- Add an optional ean filter to async_get_usage_details
+- Add async_get_invoice_consumption_details
+- Add async_get_invoice_composition
+- Add async_get_invoice_details and raise EngieBeInvoiceNotFoundError on 404
+
+### Maintenance
+
+- Test each python version in CI and gate the release tag
+
 ## [0.18.3] - 2026-12-23
 
 ### Bug Fixes
@@ -442,7 +492,8 @@ Before 1.0, breaking changes ship as minor bumps.
 
 - Initial release.
 
-[Unreleased]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.18.2...HEAD
+[Unreleased]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.18.3...v0.19.0
 [0.18.3]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.18.2...v0.18.3
 [0.18.2]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/DaanVervacke/aioengiebelgium/compare/v0.18.0...v0.18.1
