@@ -63,6 +63,7 @@ from aioengiebelgium.models import (
 from aioengiebelgium.parsers import (
     _as_float_or_none,
     _as_int_or_none,
+    _as_json_number,
     _normalize_vocab,
     _parse_tou_grid_meter,
     parse_account_balance,
@@ -488,6 +489,7 @@ def test_solar_slot_with_an_unusable_value_has_no_value(value: object) -> None:
 @pytest.mark.parametrize("value", _UNUSABLE_NUMBERS)
 def test_unusable_numbers_become_none(value: object) -> None:
     assert _as_float_or_none(value) is None
+    assert _as_json_number(value) is None
 
 
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), "x", True])
