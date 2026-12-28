@@ -234,14 +234,17 @@ class TokenLifecycle:
         """The latest delivery task, or None when nothing was delivered yet."""
         return self._delivery
 
+    def inside_delivery(self) -> bool:
+        """Whether the running code belongs to a callback that has not finished."""
+        delivery = self._delivery
+        return delivery is not None and not delivery.done() and _runs_inside(delivery)
+
     def _start_delivery(self) -> None:
         """Start the drain task when pairs are queued and no drain is running."""
         if self._on_rotation is None or not self._pending:
             return
         if self._delivery is None or self._delivery.done():
-            self._delivery = asyncio.get_running_loop().create_task(
-                self._drain_pending(self._on_rotation)
-            )
+            self._delivery = asyncio.Task(self._drain_pending(self._on_rotation))
 
     async def wait_delivered(self) -> None:
         """Wait until the consumer persisted the newest pair."""

@@ -133,7 +133,10 @@ for closing it.
 
 Close the client with ``await client.close()`` or use it as
 ``async with``. A close aborts any login the client started that has not
-finished, in any phase, waits for token work in flight or queued,
-then refuses new token work. Cancelling ``close()`` does not stop the
+finished. A code submission already running on your own ``auth_session``
+still finishes, but its tokens are discarded. The close waits for token work
+in flight or queued, then refuses new token work. A callback in progress can
+still make requests until it returns, unless it closed the client itself.
+Cancelling ``close()`` does not stop the
 shutdown. A closed client raises
 :class:`~aioengiebelgium.EngieBeClientClosedError`.

@@ -498,6 +498,15 @@ async def test_login_page_location_lookup_is_case_insensitive() -> None:
     assert headers.get("Location") == "/u/login/identifier?state=abc"
 
 
+async def test_login_page_error_status_is_reported() -> None:
+    """A login page served with an error status raises an error that carries it."""
+    with aioresponses() as m:
+        m.get(_q(_AUTHORIZE_URL), status=503)
+        with pytest.raises(EngieBeCommunicationError) as excinfo:
+            await _start_flow(EngieBeClient())
+    assert excinfo.value.status == HTTPStatus.SERVICE_UNAVAILABLE
+
+
 async def test_undecodable_login_page_raises_flow_error() -> None:
     """A login page that is not valid UTF-8 raises a library error."""
     with aioresponses() as m:
@@ -756,6 +765,55 @@ async def test_start_authentication_finishing_after_close_aborts_its_session(
             await _start_flow(client)
 
     assert created_sessions[0].closed
+
+
+async def test_close_as_the_credentials_phase_ends_aborts_the_new_flow(
+    monkeypatch: pytest.MonkeyPatch,
+    created_sessions: list[aiohttp.ClientSession],
+) -> None:
+    """A close that lands after the login task ends still refuses the flow."""
+    real_start = _auth.start_auth_flow
+    flows: list[AuthFlow] = []
+    closings: list[asyncio.Task[None]] = []
+
+    async def closing_start(*args: Any, **kwargs: Any) -> AuthFlow:
+        flows.append(await real_start(*args, **kwargs))
+        closings.append(asyncio.create_task(client.close()))
+        return flows[0]
+
+    monkeypatch.setattr("aioengiebelgium.client.start_auth_flow", closing_start)
+    with aioresponses() as m:
+        _register_credentials_phase(m)
+        client = EngieBeClient()
+        with pytest.raises(EngieBeClientClosedError):
+            await _start_flow(client)
+        await closings[0]
+
+    assert len(flows) == 1
+    assert created_sessions[0].closed
+
+
+async def test_cancelled_login_stays_cancelled_during_a_close(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A login its caller cancelled raises the cancellation, even when the client closes."""
+    reached = asyncio.Event()
+
+    async def stalled_resume(*_args: Any, **_kwargs: Any) -> tuple[str, dict[str, str]]:
+        reached.set()
+        await asyncio.Event().wait()
+        raise AssertionError
+
+    monkeypatch.setattr(_auth, "_resume_authorization", stalled_resume)
+    with aioresponses() as m:
+        _register_credentials_phase(m)
+        client = EngieBeClient()
+        login = asyncio.ensure_future(_start_flow(client))
+        await reached.wait()
+        login.cancel()
+        await client.close()
+        with pytest.raises(asyncio.CancelledError):
+            await login
 
 
 async def test_close_stops_a_login_in_its_credentials_phase(
@@ -2028,6 +2086,73 @@ async def test_callback_closing_the_client_during_another_close_completes() -> N
         release_delivery.set()
         await asyncio.wait_for(closing, timeout=5)
         await asyncio.wait_for(refresh, timeout=5)
+
+
+async def test_callback_can_call_the_client_while_it_closes() -> None:
+    """A callback that calls the client before saving still saves its pair during a close."""
+    started = asyncio.Event()
+    release = asyncio.Event()
+    saved: list[str] = []
+
+    async def callback(access: str, _refresh: str) -> None:
+        started.set()
+        await release.wait()
+        await client.async_get_prices("1")
+        saved.append(access)
+
+    with aioresponses() as m:
+        m.post(_q(_TOKEN_URL), payload=_TOKEN_RESPONSE)
+        m.get(re.compile(".*"), payload={"items": []})
+        client = EngieBeClient(refresh_token="old-refresh", on_token_refresh=callback)
+        refresh = asyncio.ensure_future(client.async_refresh_token())
+        await started.wait()
+        closing = asyncio.ensure_future(client.close())
+        await asyncio.sleep(0)
+        with pytest.raises(EngieBeClientClosedError):
+            await client.async_get_prices("1")
+        release.set()
+        await asyncio.wait_for(asyncio.gather(refresh, closing), timeout=5)
+
+    assert saved == [_TOKEN_RESPONSE["access_token"]]
+
+
+async def test_callback_cannot_call_the_client_after_closing_it() -> None:
+    """A callback that closed the client itself gets the closed error on its next call."""
+    errors: list[Exception] = []
+
+    async def callback(_access: str, _refresh: str) -> None:
+        await client.close()
+        try:
+            await client.async_get_prices("1")
+        except EngieBeClientClosedError as err:
+            errors.append(err)
+
+    with aioresponses() as m:
+        m.post(_q(_TOKEN_URL), payload=_TOKEN_RESPONSE)
+        client = EngieBeClient(refresh_token="old-refresh", on_token_refresh=callback)
+        await asyncio.wait_for(client.async_refresh_token(), timeout=5)
+
+    assert len(errors) == 1
+
+
+async def test_callback_can_call_the_client_with_eager_tasks() -> None:
+    """A callback request does not wait for itself when the loop starts tasks eagerly."""
+    asyncio.get_running_loop().set_task_factory(asyncio.eager_task_factory)
+    saved: list[str] = []
+
+    async def callback(access: str, _refresh: str) -> None:
+        await asyncio.sleep(0)
+        await client.async_get_prices("1")
+        saved.append(access)
+
+    with aioresponses() as m:
+        m.post(_q(_TOKEN_URL), payload=_TOKEN_RESPONSE)
+        m.get(re.compile(".*"), payload={"items": []})
+        client = EngieBeClient(refresh_token="old-refresh", on_token_refresh=callback)
+        await asyncio.wait_for(client.async_refresh_token(), timeout=2)
+        await client.close()
+
+    assert saved == [_TOKEN_RESPONSE["access_token"]]
 
 
 async def test_cancelling_the_closer_lands_and_keeps_the_delivery() -> None:
